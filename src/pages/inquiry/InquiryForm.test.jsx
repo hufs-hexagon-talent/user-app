@@ -73,6 +73,7 @@ import InquiryForm, {
 } from './InquiryForm';
 import { FUTURE_MESSAGE, TOO_OLD_MESSAGE } from './occurredAt';
 vi.mock('../../api/inquiry.api', () => ({
+  useAttendanceProcess: () => ({ isPending: true }),
   useMyInquiries: vi.fn(),
   useCreateInquiry: vi.fn(),
   useUpdateInquiry: vi.fn(),

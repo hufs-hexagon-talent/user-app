@@ -35,6 +35,7 @@ import { useDeleteInquiry, useMyInquiries } from '../../api/inquiry.api';
 import InquiryDetail from './InquiryDetail';
 import { STALE_MESSAGE } from './inquiryView';
 vi.mock('../../api/inquiry.api', () => ({
+  useAttendanceProcess: () => ({ isPending: true }),
   useMyInquiries: vi.fn(),
   useDeleteInquiry: vi.fn(),
 }));

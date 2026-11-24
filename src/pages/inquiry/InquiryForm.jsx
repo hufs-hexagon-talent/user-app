@@ -11,6 +11,7 @@ import { useUserReservation } from '../../api/reservation.api';
 import { useInquiryRooms } from '../../api/room.api';
 import { useCustomSnackbars } from '../../components/snackbar/SnackBar';
 
+import AttendanceProcess from './AttendanceProcess';
 import { inquiryErrorMessage } from './inquiryErrorMessage';
 import { CATEGORY_HINTS, CATEGORY_LABELS } from './inquiryLabels';
 import { occurredAtProblem, toDateTimeLocal, toInstant } from './occurredAt';
@@ -494,7 +495,14 @@ const InquiryForm = () => {
           </div>
         </fieldset>
 
-        {category === 'ATTENDANCE' && reservationArea}
+        {category === 'ATTENDANCE' && (
+          <>
+            {reservationArea}
+            {hasReservation && (
+              <AttendanceProcess key={selectedId} reservationId={selectedId} />
+            )}
+          </>
+        )}
 
         {isFacility && (
           <>

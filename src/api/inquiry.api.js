@@ -14,6 +14,20 @@ export const useMyInquiries = () =>
     queryFn: fetchMyInquiries,
   });
 
+export const useAttendanceProcess = reservationId =>
+  useQuery({
+    queryKey: ['attendance-process', reservationId],
+    queryFn: async ({ signal }) => {
+      const response = await apiClient.get(
+        `/reservations/${reservationId}/attendance-process`,
+        { signal },
+      );
+      return response.data.data;
+    },
+    enabled: reservationId != null,
+    retry: false,
+  });
+
 // 성공이든 실패든 목록을 다시 읽어야 화면이 실제 상태를 따라간다. 프로미스를 반환해야
 // mutateAsync 가 재조회까지 기다린다 — 그래야 접수 직후 목록 화면이 stale 캐시를 먼저 그리지 않는다.
 const invalidateMyInquiries = () =>
