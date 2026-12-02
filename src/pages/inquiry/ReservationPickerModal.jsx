@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal } from 'flowbite-react';
 
-import { modalTheme } from '../../components/modal/modalTheme';
 import BooEmptyState from '../../components/BooEmptyState';
+import { modalTheme } from '../../components/modal/modalTheme';
 
 import { retryState } from './inquiryView';
 import ReservationCard from './ReservationCard';
 import {
+  formatInquiryRoom,
   formatReservationTime,
   formatReservationTimeRange,
-  formatRoom,
   groupByDate,
   isDisputable,
   reservationStateLabel,
@@ -20,8 +20,6 @@ export const PICKER_LOADING_MESSAGE = '예약을 불러오는 중입니다.';
 export const PICKER_ERROR_MESSAGE = '예약을 불러오지 못했습니다.';
 export const PICKER_STALE_MESSAGE = '최신 상태를 못 받아왔습니다.';
 export const PICKER_EMPTY_MESSAGE = '예약 내역이 없습니다.';
-export const PICKER_EMPTY_ATTENDANCE_HINT =
-  '출석 문제인데 예약을 특정할 수 없으면 유형을 기타로 바꿔 접수해 주세요.';
 export const PICKER_NO_DISPUTABLE_MESSAGE =
   '미출석으로 표시된 예약이 없습니다.';
 export const DISPUTABLE_SECTION_TITLE = '출석 문제가 있는 예약';
@@ -101,7 +99,7 @@ const ReservationPickerModal = ({
   );
 
   const renderCard = reservation => {
-    const room = formatRoom(reservation);
+    const room = formatInquiryRoom(reservation.roomName);
     const state = reservationStateLabel(reservation);
     const selected = reservation.reservationId === selectedId;
     const isFocusTarget =
@@ -248,7 +246,7 @@ const ReservationPickerModal = ({
         title={PICKER_EMPTY_MESSAGE}
         description={
           category === 'ATTENDANCE'
-            ? PICKER_EMPTY_ATTENDANCE_HINT
+            ? undefined
             : '예약을 연결하지 않고도 문의를 접수할 수 있어요.'
         }
       />

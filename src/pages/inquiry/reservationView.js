@@ -1,8 +1,3 @@
-import { format } from 'date-fns';
-import { ko } from 'date-fns/locale';
-
-import { timeRangeLabel } from '../../utils/reservationTimeLabel';
-
 // 예약 선택 모달·예약 카드·내 문의 목록이 쓰는 표시 규칙(라벨·포맷·정렬).
 // 화면 로직은 여기에만 두고 컴포넌트는 그리기만 한다.
 
@@ -22,13 +17,48 @@ export const reservationStateLabel = (reservation, now = new Date()) => {
   return '처리됨';
 };
 
-// 서버가 만드는 스냅샷(reservationSummary)과 같은 포맷. 수정 모드에서 두 값이 한 자리에
-// 번갈아 보이고, 연도가 다른 예약이 같은 줄로 보이지 않게 연도를 붙인다.
-// 날짜는 시작일이고 끝은 공용 표기다('2026-10-20 23:30~24:00', '2026-10-20 23:00~01:00').
-export const formatReservationTime = reservation => {
+// 호실 현지 시각을 사용해 예약 선택 목록과 출석 기록의 날짜 경계를 맞춘다.
+const kst = 'Asia/Seoul';
+const isoDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: kst,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const clock = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: kst,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const shortDay = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: kst,
+  month: 'long',
+  day: 'numeric',
+  weekday: 'short',
+});
+const weekday = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: kst,
+  weekday: 'short',
+});
+
+export function reservationTimes(reservation) {
   const start = new Date(reservation.reservationStartTime);
   const end = new Date(reservation.reservationEndTime);
-  return `${format(start, 'yyyy-MM-dd')} ${timeRangeLabel(start, end)}`;
+  const nextDay = isoDay.format(start) !== isoDay.format(end);
+  const endClock = clock.format(end);
+  const midnight = nextDay && endClock === '00:00';
+  return {
+    day: isoDay.format(start),
+    shortDay: shortDay.format(start),
+    startClock: clock.format(start),
+    endClock: midnight ? '24:00' : endClock,
+  };
+}
+
+export const formatReservationTime = reservation => {
+  const { day, startClock, endClock } = reservationTimes(reservation);
+  return `${day} ${startClock}~${endClock}`;
 };
 
 export const formatRoom = reservation =>
@@ -72,24 +102,20 @@ export const isDisputable = (reservation, now = new Date()) => {
 };
 
 // 피커 카드용 — 날짜는 그룹 제목이 갖는다(시작일로 묶는다). 접근 이름에는 formatReservationTime(날짜 포함)을 쓴다.
-export const formatReservationTimeRange = reservation =>
-  timeRangeLabel(
-    new Date(reservation.reservationStartTime),
-    new Date(reservation.reservationEndTime),
-  );
+export const formatReservationTimeRange = reservation => {
+  const { startClock, endClock } = reservationTimes(reservation);
+  return `${startClock}~${endClock}`;
+};
 
-// 연도를 붙인다 — 이력이 100건을 넘는 학생은 지난해 같은 날짜가 함께 나온다.
-export const formatDateHeading = value =>
-  format(new Date(value), 'yyyy-MM-dd (EEE)', { locale: ko });
+export const formatDateHeading = value => {
+  const at = new Date(value);
+  return `${isoDay.format(at)} (${weekday.format(at)})`;
+};
 
-// 같은 날짜끼리 묶는다. 입력 순서(최신순)를 그대로 지킨다.
 export const groupByDate = list => {
   const groups = [];
   list.forEach(reservation => {
-    const key = format(
-      new Date(reservation.reservationStartTime),
-      'yyyy-MM-dd',
-    );
+    const key = isoDay.format(new Date(reservation.reservationStartTime));
     const last = groups[groups.length - 1];
     if (last && last.key === key) {
       last.items.push(reservation);
@@ -103,3 +129,21 @@ export const groupByDate = list => {
   });
   return groups;
 };
+
+export const formatInquiryRoom = name => String(name).replace(/호$/, '') + '호';
+
+// 연결 당시의 스냅샷만 남은 예약도 날짜와 호실을 같은 언어로 읽는다.
+// 알려지지 않은 과거 형식은 원문을 보존한다.
+export function inquiryBookingSummary(inquiry) {
+  const saved = linkedReservationLabel(inquiry);
+  if (!saved) return null;
+  const parts =
+    /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})~(\d{2}:\d{2}) (\S+)-[^\s]+( · 취소된 예약)?$/.exec(
+      saved,
+    );
+  if (!parts) return saved;
+  const [, day, start, end, room, canceled = ''] = parts;
+  const date = new Date(day + 'T12:00:00+09:00');
+  if (Number.isNaN(date.getTime()) || isoDay.format(date) !== day) return saved;
+  return `${formatInquiryRoom(room)} · ${shortDay.format(date)} ${start}–${end}${canceled}`;
+}

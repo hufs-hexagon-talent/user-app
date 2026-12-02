@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { apiClient } from './client';
+
 import { queryClient } from '../queryClient';
+
+import { apiClient } from './client';
 
 // 내 문의 목록 조회
 export const fetchMyInquiries = async () => {
@@ -14,7 +16,7 @@ export const useMyInquiries = () =>
     queryFn: fetchMyInquiries,
   });
 
-export const useAttendanceProcess = reservationId =>
+export const useAttendanceProcess = (reservationId, enabled = true) =>
   useQuery({
     queryKey: ['attendance-process', reservationId],
     queryFn: async ({ signal }) => {
@@ -24,7 +26,7 @@ export const useAttendanceProcess = reservationId =>
       );
       return response.data.data;
     },
-    enabled: reservationId != null,
+    enabled: enabled && reservationId != null,
     retry: false,
   });
 
