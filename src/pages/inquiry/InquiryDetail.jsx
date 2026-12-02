@@ -8,14 +8,15 @@ import { ChevronLeft } from 'lucide-react';
 import { useDeleteInquiry, useMyInquiries } from '../../api/inquiry.api';
 import { useCustomSnackbars } from '../../components/snackbar/SnackBar';
 
+import AttendanceProcess from './AttendanceProcess';
 import { inquiryErrorMessage } from './inquiryErrorMessage';
 import { CATEGORY_LABELS, STATUS_LABELS } from './inquiryLabels';
 import {
-  STALE_MESSAGE,
   answerTitle,
   hasAnswer,
   metaLabel,
   retryState,
+  STALE_MESSAGE,
 } from './inquiryView';
 
 export const DETAIL_LOADING_MESSAGE = '문의를 불러오는 중입니다.';
@@ -165,6 +166,13 @@ const InquiryDetail = () => {
             {inquiry.adminMemo}
           </p>
         </div>
+      )}
+
+      {inquiry.category === 'ATTENDANCE' && (
+        <AttendanceProcess
+          key={inquiry.reservationId}
+          reservationId={inquiry.reservationId}
+        />
       )}
 
       {/* 뒤로 링크가 "내 문의"(목록 제목)라 본문 라벨은 "문의 내용" 으로 둔다. "관리자 답변" 과도 짝이 맞다.

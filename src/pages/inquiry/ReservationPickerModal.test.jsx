@@ -7,7 +7,6 @@ import ReservationPickerModal, {
   INITIAL_LIMIT,
   MORE_STEP,
   OTHER_SECTION_TITLE,
-  PICKER_EMPTY_ATTENDANCE_HINT,
   PICKER_EMPTY_MESSAGE,
   PICKER_ERROR_MESSAGE,
   PICKER_LOADING_MESSAGE,
@@ -49,10 +48,10 @@ const UPCOMING = {
   reservationState: 'NOT_VISITED',
 };
 const ALL = [NOSHOW, PROCESSED, VISITED, UPCOMING];
-const NAME_NOSHOW = '2026-08-05 10:00~11:00 306-1 미출석';
-const NAME_PROCESSED = '2026-08-04 14:00~15:00 428-2 처리됨';
-const NAME_VISITED = '2026-08-05 13:00~14:00 306-2 출석';
-const NAME_UPCOMING = '2099-01-01 10:00~11:00 306-3 예약';
+const NAME_NOSHOW = '2026-08-05 10:00~11:00 306호 미출석';
+const NAME_PROCESSED = '2026-08-04 14:00~15:00 428호 처리됨';
+const NAME_VISITED = '2026-08-05 13:00~14:00 306호 출석';
+const NAME_UPCOMING = '2099-01-01 10:00~11:00 306호 예약';
 const renderPicker = (over = {}) => {
   const props = {
     show: true,
@@ -502,9 +501,7 @@ describe('ReservationPickerModal 상태', () => {
       }),
     ).toBeNull();
     expect(screen.queryByText(PICKER_EMPTY_MESSAGE)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(PICKER_EMPTY_ATTENDANCE_HINT),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/예약을 특정할 수 없/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(PICKER_NO_DISPUTABLE_MESSAGE),
     ).not.toBeInTheDocument();
@@ -521,9 +518,7 @@ describe('ReservationPickerModal 상태', () => {
       });
       expect(screen.getByText(PICKER_ERROR_MESSAGE)).toBeInTheDocument();
       expect(screen.queryByText(PICKER_EMPTY_MESSAGE)).not.toBeInTheDocument();
-      expect(
-        screen.queryByText(PICKER_EMPTY_ATTENDANCE_HINT),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/예약을 특정할 수 없/)).not.toBeInTheDocument();
       expect(
         screen.queryByText(PICKER_NO_DISPUTABLE_MESSAGE),
       ).not.toBeInTheDocument();
@@ -580,14 +575,14 @@ describe('ReservationPickerModal 상태', () => {
       reservations: [],
     });
     expect(screen.getByText(PICKER_EMPTY_MESSAGE)).toBeInTheDocument();
-    expect(screen.getByText(PICKER_EMPTY_ATTENDANCE_HINT)).toBeInTheDocument();
+    expect(screen.queryByText(/예약을 특정할 수 없/)).not.toBeInTheDocument();
     unmount();
     renderPicker({
       reservations: [],
       category: 'ETC',
     });
     expect(screen.getByText(PICKER_EMPTY_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(PICKER_EMPTY_ATTENDANCE_HINT)).toBeNull();
+    expect(screen.queryByText(/예약을 특정할 수 없/)).toBeNull();
     expect(
       screen.getByText('예약을 연결하지 않고도 문의를 접수할 수 있어요.'),
     ).toBeVisible();

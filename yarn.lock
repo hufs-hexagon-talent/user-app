@@ -739,6 +739,10 @@
   resolved "https://registry.yarnpkg.com/@standard-schema/spec/-/spec-1.1.0.tgz#a79b55dbaf8604812f52d140b2c9ab41bc150bb8"
   integrity sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==
 
+"@studyroom/design@https://github.com/hufs-hexagon-talent/design/releases/download/v0.2.0/studyroom-design-0.2.0.tgz":
+  version "0.2.0"
+  resolved "https://github.com/hufs-hexagon-talent/design/releases/download/v0.2.0/studyroom-design-0.2.0.tgz#ae431c7aec89d1048fd907050ee9a1081d492d5b"
+
 "@tanstack/query-core@5.69.0":
   version "5.69.0"
   resolved "https://registry.yarnpkg.com/@tanstack/query-core/-/query-core-5.69.0.tgz#c434505987ade936dc53e6e27aa1406b0295516f"
