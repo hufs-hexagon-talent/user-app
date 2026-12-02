@@ -147,3 +147,7 @@ export function inquiryBookingSummary(inquiry) {
   if (Number.isNaN(date.getTime()) || isoDay.format(date) !== day) return saved;
   return `${formatInquiryRoom(room)} · ${shortDay.format(date)} ${start}–${end}${canceled}`;
 }
+
+export const canOpenReservationQr = reservation =>
+  reservation.reservationState === 'NOT_VISITED' &&
+  new Date(reservation.reservationEndTime).getTime() >= Date.now();
