@@ -1,24 +1,17 @@
 import { vi } from 'vitest';
-const { mockUseOtp } = vi.hoisted(() => {
+const { mockUseOtp, mockUseUserReservation } = vi.hoisted(() => {
   const mockUseOtp = vi.fn();
+  const mockUseUserReservation = vi.fn();
   return {
     mockUseOtp,
+    mockUseUserReservation,
   };
 });
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
-import { ReservationQrCode } from './OtpPage';
-const OtpPage = () => (
-  <ReservationQrCode
-    reservation={{
-      reservationId: 1,
-      roomName: '306',
-      partitionNumber: '1',
-      reservationStartTime: T0,
-      reservationEndTime: T0 + 3600000,
-    }}
-  />
-);
+import { MemoryRouter } from 'react-router-dom';
+import OtpRoute, { ReservationQrCode } from './OtpPage';
+const OtpPage = () => <ReservationQrCode reservation={RESERVATION} />;
 vi.mock('qrcode.react', () => ({
   __esModule: true,
   default: ({ value }) => <div data-testid="qr">{value}</div>,
@@ -30,10 +23,22 @@ vi.mock('../../api/user.api', () => ({
     },
   }),
 }));
-vi.mock('../../api/checkin.api', () => ({
+vi.mock('../../api/checkin.api', async importOriginal => ({
+  ...(await importOriginal()),
   useOtp: () => mockUseOtp(),
 }));
+vi.mock('../../api/reservation.api', () => ({
+  useUserReservation: () => mockUseUserReservation(),
+}));
 const T0 = Date.UTC(2026, 7, 28, 1, 0, 0);
+const RESERVATION = {
+  reservationId: 1,
+  roomName: '306',
+  partitionNumber: '1',
+  reservationStartTime: T0,
+  reservationEndTime: T0 + 3600000,
+  reservationState: 'NOT_VISITED',
+};
 const TTL_MS = 300_000;
 const otpAt = (receivedAt, code) => ({
   verificationCode: code,
@@ -57,10 +62,34 @@ const advance = ms => {
     vi.advanceTimersByTime(ms);
   });
 };
+// 서버가 응답으로 거절한 오류. axios 오류와 같은 모양이다.
+const refusal = code => ({
+  response: {
+    status: 412,
+    data: {
+      code,
+    },
+  },
+});
+const reservationQuery = overrides => ({
+  data: [RESERVATION],
+  refetch: vi.fn(),
+  isPending: false,
+  isError: false,
+  isFetching: false,
+  ...overrides,
+});
+const renderRoute = () =>
+  render(
+    <MemoryRouter initialEntries={['/otp?reservationId=1']}>
+      <OtpRoute />
+    </MemoryRouter>,
+  );
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(T0);
   mockUseOtp.mockReset();
+  mockUseUserReservation.mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -246,5 +275,150 @@ describe('OtpPage', () => {
         name: '다시 시도',
       }),
     ).toBeEnabled();
+  });
+});
+
+// 출석을 마친 예약은 서버가 새 QR 을 주지 않는다(412 RESERVATION-005). 통신 실패와 달리 화면의 QR 은
+// 더 쓸 일이 없으므로 "새 QR 을 받지 못했습니다" 로 안내하지 않고 예약 상태를 다시 읽는다.
+describe('서버가 QR 발급을 거절했을 때', () => {
+  it('QR 과 실패 안내를 감추고 예약 상태를 다시 읽게 알린다', () => {
+    const onRefused = vi.fn();
+    mockUseOtp.mockReturnValue(
+      queryState({
+        data: otpAt(T0, 'otp-1'),
+        dataUpdatedAt: T0,
+        isError: true,
+        error: refusal('RESERVATION-005'),
+      }),
+    );
+    render(
+      <ReservationQrCode reservation={RESERVATION} onRefused={onRefused} />,
+    );
+    advance(31_000);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('qr')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+    expect(
+      screen.getByText('예약 상태를 확인하는 중입니다'),
+    ).toBeInTheDocument();
+  });
+
+  it('응답 없이 실패했거나 다른 코드로 실패하면 거절로 보지 않는다', () => {
+    const onRefused = vi.fn();
+    for (const error of [
+      new Error('Network Error'),
+      { response: { status: 500, data: { code: 'SYS-001' } } },
+      refusal('RESERVATION-001'),
+    ]) {
+      mockUseOtp.mockReturnValue(
+        queryState({
+          data: otpAt(T0, 'otp-1'),
+          dataUpdatedAt: T0,
+          isError: true,
+          error,
+        }),
+      );
+      const view = render(
+        <ReservationQrCode reservation={RESERVATION} onRefused={onRefused} />,
+      );
+      expect(screen.getByTestId('qr')).toHaveTextContent('otp-1');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        '새 QR 을 받지 못했습니다.',
+      );
+      view.unmount();
+    }
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+
+  it('출석한 예약이면 출석이 완료됐다고 알린다', async () => {
+    let finishRefetch;
+    const refetch = vi.fn(
+      () =>
+        new Promise(resolve => {
+          finishRefetch = resolve;
+        }),
+    );
+    mockUseOtp.mockReturnValue(
+      queryState({
+        data: otpAt(T0, 'otp-1'),
+        dataUpdatedAt: T0,
+        isError: true,
+        error: refusal('RESERVATION-005'),
+      }),
+    );
+    mockUseUserReservation.mockReturnValue(reservationQuery({ refetch }));
+    renderRoute();
+    // 거절을 알자마자 QR 화면을 닫고 내 예약을 다시 읽는다. 다 읽기 전에는 결과를 단정하지 않는다.
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('qr')).toBeNull();
+    expect(
+      screen.getByText('예약 상태를 확인하는 중입니다.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('이 예약의 QR을 열 수 없습니다.')).toBeNull();
+
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({
+        refetch,
+        data: [{ ...RESERVATION, reservationState: 'VISITED' }],
+      }),
+    );
+    await act(async () => {
+      finishRefetch();
+    });
+    expect(screen.getByText('출석이 완료된 예약입니다.')).toBeInTheDocument();
+    expect(screen.queryByTestId('qr')).toBeNull();
+    expect(screen.queryByText(/새 QR 을 받지 못했습니다/)).toBeNull();
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('출석한 예약이 아니면 QR 을 열 수 없다고 알리고 QR 화면으로 돌아가지 않는다', async () => {
+    mockUseOtp.mockReturnValue(
+      queryState({
+        isError: true,
+        error: refusal('RESERVATION-005'),
+      }),
+    );
+    // 관리자가 상태를 확정한 예약은 다시 읽어도 목록에서는 열 수 있는 예약으로 보인다.
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ refetch: vi.fn(() => Promise.resolve()) }),
+    );
+    renderRoute();
+    await act(async () => {});
+    expect(
+      screen.getByText('이 예약의 QR을 열 수 없습니다.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('QR 을 불러오지 못했습니다')).toBeNull();
+    expect(screen.queryByText('예약 상태를 확인하는 중입니다')).toBeNull();
+  });
+
+  it('예약을 다시 읽지 못하면 그 사실을 알리고 다시 시도를 둔다', async () => {
+    mockUseOtp.mockReturnValue(
+      queryState({
+        isError: true,
+        error: refusal('RESERVATION-005'),
+      }),
+    );
+    const refetch = vi.fn(() => Promise.resolve());
+    mockUseUserReservation.mockReturnValue(reservationQuery({ refetch }));
+    renderRoute();
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ refetch, isError: true }),
+    );
+    await act(async () => {});
+    expect(screen.getByText('예약을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeEnabled();
+    expect(screen.queryByTestId('qr')).toBeNull();
+  });
+
+  it('출석한 예약의 주소로 바로 들어와도 출석이 완료됐다고 알린다', () => {
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({
+        data: [{ ...RESERVATION, reservationState: 'VISITED' }],
+      }),
+    );
+    renderRoute();
+    expect(screen.getByText('출석이 완료된 예약입니다.')).toBeInTheDocument();
+    expect(mockUseOtp).not.toHaveBeenCalled();
   });
 });
