@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode.react';
 import { Button } from 'flowbite-react';
 import { RotateCw } from 'lucide-react';
@@ -10,7 +10,7 @@ import {
   formatReservationTime,
   formatRoom,
 } from '../inquiry/reservationView';
-import { useOtp } from '../../api/checkin.api';
+import { isQrRefused, useOtp } from '../../api/checkin.api';
 import {
   getOtpView,
   getRemainingSeconds,
@@ -50,7 +50,7 @@ const TimerCircularProgressBar = ({ radius, strokeWidth, progress }) => {
   );
 };
 
-export const ReservationQrCode = ({ reservation }) => {
+export const ReservationQrCode = ({ reservation, onRefused }) => {
   const [now, setNow] = useState(() => Date.now());
   const [radius, setRadius] = useState(170);
 
@@ -61,6 +61,7 @@ export const ReservationQrCode = ({ reservation }) => {
     isPending,
     isError,
     isFetching,
+    error,
   } = useOtp(reservation.reservationId);
 
   // 값이 없거나 만료된 QR 은 대봐야 출석이 되지 않는다. 정상처럼 보이는 QR 을
@@ -73,12 +74,16 @@ export const ReservationQrCode = ({ reservation }) => {
   // 만료는 기기 시계끼리 비교한다(받은 시각 + 서버 유효 시간). 서버가 준 expiresAt 을
   // 기기 시계와 비교하면 기기 시계가 앞서 있을 때 받자마자 만료로 보여 QR 을 영영 못 본다.
   const isExpired = hasOtp && isOtpExpired(dataUpdatedAt + OTP_TTL_MS, now);
+  // 출석을 마친 예약처럼 서버가 QR 발급을 거절한 경우다. 통신 실패가 아니므로 "새 QR 을 받지
+  // 못했습니다" 로 안내하지 않는다. 왜 거절됐는지는 예약 상태에 있으므로 부모가 예약을 다시 읽는다.
+  const isRefused = isError && isQrRefused(error);
   const view = getOtpView({
     hasOtp,
     isPending,
     isFetching,
     isError,
     isExpired,
+    isRefused,
   });
   const showQr = view === 'ready' || view === 'stale';
   const isStale = view === 'stale';
@@ -86,9 +91,11 @@ export const ReservationQrCode = ({ reservation }) => {
   const isLoadingOtp = view === 'loading';
   const statusMessage = isLoadingOtp
     ? 'QR 을 불러오는 중입니다'
-    : view === 'error'
-      ? 'QR 을 불러오지 못했습니다'
-      : 'QR 이 만료되었습니다. 다시 발급받아 주세요.';
+    : isRefused
+      ? '예약 상태를 확인하는 중입니다'
+      : view === 'error'
+        ? 'QR 을 불러오지 못했습니다'
+        : 'QR 이 만료되었습니다. 다시 발급받아 주세요.';
 
   useEffect(() => {
     const handleResize = () => {
@@ -116,6 +123,10 @@ export const ReservationQrCode = ({ reservation }) => {
 
     return () => clearInterval(tick);
   }, [dataUpdatedAt]);
+
+  useEffect(() => {
+    if (isRefused) onRefused?.();
+  }, [isRefused, onRefused]);
 
   // 카운트다운이 끝나면 새 QR 을 받아온다. 실패했을 때는 학생이 다시 시도 버튼을
   // 누르게 두고 자동으로 반복하지 않는다.
@@ -181,7 +192,7 @@ export const ReservationQrCode = ({ reservation }) => {
               : '곧 만료돼요.'}
           </p>
         )}
-        {(isStale || (!showQr && (isError || isExpired))) && (
+        {!isRefused && (isStale || (!showQr && (isError || isExpired))) && (
           <Button
             size="sm"
             color="dark"
@@ -199,19 +210,38 @@ export default function OtpPage() {
   const [params] = useSearchParams();
   const id = params.get('reservationId');
   const query = useUserReservation();
+  const { refetch: refetchReservations } = query;
+  // 서버가 QR 발급을 거절한 예약. 내 예약 목록이 아직 열 수 있는 예약으로 알고 있어도 QR 화면을
+  // 닫고, 목록을 다시 읽어 그 예약이 지금 어떤 상태인지로 안내한다. checked 는 다시 읽기가 끝났는지다.
+  const [refusal, setRefusal] = useState(null);
+  const onRefused = useCallback(() => {
+    setRefusal({ id, checked: false });
+    refetchReservations().finally(() =>
+      setRefusal(current =>
+        current?.id === id ? { id, checked: true } : current,
+      ),
+    );
+  }, [id, refetchReservations]);
+  const isRefused = id !== null && refusal?.id === id;
   const choices = (query.data ?? [])
     .filter(canOpenReservationQr)
     .sort(
       (a, b) =>
         new Date(a.reservationStartTime) - new Date(b.reservationStartTime),
     );
-  const selected = choices.find(row => String(row.reservationId) === id);
+  const requested = (query.data ?? []).find(
+    row => String(row.reservationId) === id,
+  );
+  const selected = isRefused
+    ? undefined
+    : choices.find(row => String(row.reservationId) === id);
   if (selected)
     return (
       <section className="mx-auto max-w-xl px-3 text-center">
         <ReservationQrCode
           key={selected.reservationId}
           reservation={selected}
+          onRefused={onRefused}
         />
         <Link className="inline-block p-3 font-medium underline" to="/otp">
           다른 예약 선택
@@ -232,7 +262,11 @@ export default function OtpPage() {
           : query.isError
             ? '예약을 불러오지 못했습니다.'
             : id
-              ? '이 예약의 QR을 열 수 없습니다.'
+              ? isRefused && !refusal.checked
+                ? '예약 상태를 확인하는 중입니다.'
+                : requested?.reservationState === 'VISITED'
+                  ? '출석이 완료된 예약입니다.'
+                  : '이 예약의 QR을 열 수 없습니다.'
               : choices.length
                 ? 'QR을 열 예약을 선택해 주세요.'
                 : '출석 QR을 열 수 있는 예약이 없습니다.'}
