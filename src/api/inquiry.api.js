@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { apiClient } from './client';
+
 import { queryClient } from '../queryClient';
+
+import { apiClient } from './client';
 
 // 내 문의 목록 조회
 export const fetchMyInquiries = async () => {
@@ -12,6 +14,20 @@ export const useMyInquiries = () =>
   useQuery({
     queryKey: ['inquiries', 'me'],
     queryFn: fetchMyInquiries,
+  });
+
+export const useAttendanceProcess = (reservationId, enabled = true) =>
+  useQuery({
+    queryKey: ['attendance-process', reservationId],
+    queryFn: async ({ signal }) => {
+      const response = await apiClient.get(
+        `/reservations/${reservationId}/attendance-process`,
+        { signal },
+      );
+      return response.data.data;
+    },
+    enabled: enabled && reservationId != null,
+    retry: false,
   });
 
 // 성공이든 실패든 목록을 다시 읽어야 화면이 실제 상태를 따라간다. 프로미스를 반환해야

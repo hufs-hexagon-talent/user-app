@@ -110,6 +110,16 @@ describe('getOtpView', () => {
     );
   });
 
+  // 출석을 마친 예약처럼 서버가 발급을 거절한 경우다. 이전 QR 이 유효 시간 안이어도 더 쓸 일이 없다.
+  it('서버가 발급을 거절하면 이전 QR 이 유효해도 거절로 구분한다', () => {
+    expect(getOtpView({ ...base, isError: true, isRefused: true })).toBe(
+      'refused',
+    );
+    expect(
+      getOtpView({ ...base, hasOtp: false, isError: true, isRefused: true }),
+    ).toBe('refused');
+  });
+
   it('서버 만료 시각을 지난 QR 은 감추고 만료로 안내한다', () => {
     expect(getOtpView({ ...base, isExpired: true })).toBe('expired');
     expect(getOtpView({ ...base, isExpired: true, isFetching: true })).toBe(

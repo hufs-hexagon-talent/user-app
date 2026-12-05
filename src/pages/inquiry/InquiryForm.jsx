@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Check } from 'lucide-react';
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
+import { Check, ChevronDown } from 'lucide-react';
+
+import './inquiry-form.css';
 
 import {
   useCreateInquiry,
@@ -11,17 +19,13 @@ import { useUserReservation } from '../../api/reservation.api';
 import { useInquiryRooms } from '../../api/room.api';
 import { useCustomSnackbars } from '../../components/snackbar/SnackBar';
 
+import AttendanceProcess from './AttendanceProcess';
 import { inquiryErrorMessage } from './inquiryErrorMessage';
-import { CATEGORY_HINTS, CATEGORY_LABELS } from './inquiryLabels';
+import { CATEGORY_LABELS } from './inquiryLabels';
 import { occurredAtProblem, toDateTimeLocal, toInstant } from './occurredAt';
-import ReservationCard from './ReservationCard';
+import ReservationCallout from './ReservationCallout';
 import ReservationPickerModal from './ReservationPickerModal';
-import {
-  formatReservationTime,
-  formatRoom,
-  linkedReservationLabel,
-  reservationStateLabel,
-} from './reservationView';
+import { formatInquiryRoom, inquiryBookingSummary } from './reservationView';
 
 const CONTENT_MAX_LENGTH = 1000;
 const CATEGORY_OPTIONS = Object.keys(CATEGORY_LABELS);
@@ -39,29 +43,15 @@ export const DEEP_LINK_MISSING_MESSAGE =
 export const DEEP_LINK_ERROR_MESSAGE = '예약을 불러오지 못했습니다.';
 export const EDIT_LOADING_MESSAGE = '문의를 불러오는 중입니다.';
 export const OCCURRED_AT_HINT = '시간을 모르면 비워 두세요.';
-export const CONTENT_PLACEHOLDERS = {
-  ATTENDANCE: '예: 14시에 QR을 찍었는데 미출석으로 표시됩니다.',
-  FACILITY: '예: 문 옆 키오스크 화면이 켜지지 않습니다.',
-  ETC: '예약 시간 연장, 이용 규칙, 계정 문제 등 자유롭게 적어 주세요.',
-};
 
 // Tailwind 는 소스를 정적으로 스캔한다 — 클래스 문자열은 조립하지 않고 완결된 리터럴로 둔다.
 const fieldClass =
   'w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
-// 제출·예약 선택은 가장 많이 눌리는 버튼인데 py-2 + text-sm 이라 36/38px 이었다. 44px 로 맞춘다.
-const primaryButtonClass =
-  'min-h-[44px] w-full rounded-md bg-[#002D56] px-4 py-2 text-sm text-white disabled:opacity-50 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
 const outlineButtonClass =
   'min-h-[44px] rounded-md border border-[#002D56] bg-white px-4 py-2 text-sm font-semibold text-[#002D56] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
 // 글자만 있는 보조 버튼이라 높이가 ~20px 이었다. 모달 카드와 같은 44px 탭 영역을 준다.
 const linkButtonClass =
   'inline-flex min-h-[44px] items-center px-2 text-sm text-[#002D56] hover:underline focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
-// 유형 카드. 네이티브 radio 가 안에 있어 키보드·역할·선택 상태는 브라우저가 준다. 포커스 링은
-// 16px radio 가 아니라 카드 전체에 그린다(has-[:focus-visible] — 마우스 클릭에는 안 켜진다).
-const optionCardClass =
-  'flex min-h-[56px] cursor-pointer items-center gap-3 rounded-md border border-gray-300 bg-white px-3 py-2 break-keep has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#002D56]';
-const optionCardSelectedClass =
-  'flex min-h-[56px] cursor-pointer items-center gap-3 rounded-md border border-[#002D56] bg-white px-3 py-2 break-keep shadow-[0_0_0_1.5px_#002D56] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#002D56]';
 // 방 세그먼트. radio 는 sr-only 라 포커스 링은 label 에 그린다. 선택은 테두리 외에 체크 아이콘으로도
 // 표시한다 — 포커스 링과 선택 테두리가 둘 다 남색이라 색·두께만으로는 가르기 어렵다.
 const segmentClass =
@@ -80,8 +70,13 @@ const hasFieldError = (error, field) => {
   return Array.isArray(errors) && errors.some(item => item?.field === field);
 };
 
-const InquiryForm = () => {
+const InquiryForm = ({ focusHeading }) => {
   const navigate = useNavigate();
+  const headingRef = useRef(null);
+  const [submitted, setSubmitted] = useState(false);
+  useEffect(() => {
+    if (focusHeading) headingRef.current?.focus();
+  }, [focusHeading]);
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const isEditMode = Boolean(id);
@@ -123,11 +118,18 @@ const InquiryForm = () => {
   // 유형은 기본값이 없다 — 시설 고장을 신고하러 온 학생이 "관련 예약 필수" 를 먼저 만나면 안 된다.
   const [category, setCategory] = useState(queryCategory);
   const [content, setContent] = useState('');
+  const [contentWasBlurred, setContentWasBlurred] = useState(false);
   // 모달에서 고른 예약 객체. id 만 두면 폼 안에 카드를 그릴 수 없다.
   const [pickedReservation, setPickedReservation] = useState(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  // 기타(ETC)의 예약 연결은 접힌 영역이다. 토글 버튼은 언마운트하지 않는다(포커스 복귀).
-  const [isReservationOpen, setIsReservationOpen] = useState(false);
+  const categoryRef = useRef(null);
+  const moveToCategory = useRef(false);
+  useEffect(() => {
+    if (moveToCategory.current) {
+      categoryRef.current?.focus();
+      moveToCategory.current = false;
+    }
+  }, [category]);
   const [roomId, setRoomId] = useState(null);
   // datetime-local 값(로컬 벽시계). 빈 값 = 지정 안 함.
   const [occurredAt, setOccurredAt] = useState('');
@@ -143,11 +145,7 @@ const InquiryForm = () => {
     refetch: refetchRooms,
   } = useInquiryRooms({ enabled: category === 'FACILITY' });
 
-  // flowbite 모달(내부적으로 floating-ui)은 닫힐 때 "아직 DOM 에 붙어 있는" 원래 트리거로만
-  // 포커스를 되돌린다. 예약을 고르면 트리거였던 "예약 선택" 버튼이 그 자리에서 사라져 되돌릴
-  // 대상이 없어지고 포커스가 <body> 로 떨어졌다. 그래서 (1) 피커를 여는 주 버튼은 세 상태에서
-  // 같은 엘리먼트로 두어 항상 연결돼 있게 하고, (2) 자기 자신을 언마운트하는 보조 버튼
-  // (선택 해제·되돌리기·딥링크 다시 시도)과 선택 성공 경로에서는 여기서 직접 포커스를 옮긴다.
+  // 선택과 해제로 트리거가 교체되면 현재 예약 버튼으로 포커스를 옮긴다.
   const primaryButtonRef = useRef(null);
   const [focusPrimary, setFocusPrimary] = useState(false);
   useEffect(() => {
@@ -171,10 +169,6 @@ const InquiryForm = () => {
     setPickedReservation(null);
     setRoomId(inquiry.roomId ?? null);
     setOccurredAt(toDateTimeLocal(inquiry.occurredAt));
-    // 기존 연결이 있으면 펼친 채로 — 목록 카드가 보여주는 예약을 수정 화면이 숨기면 안 된다.
-    setIsReservationOpen(
-      inquiry.reservationId != null || inquiry.reservationSummary != null,
-    );
   }, [inquiry]);
 
   // 수정 대상이 캐시에 없으면(직접 주소 접근·이미 삭제됨 등) 목록으로 돌려보낸다.
@@ -192,8 +186,6 @@ const InquiryForm = () => {
       : null;
     if (found) {
       setPickedReservation(found);
-      // 기타로 왔으면 펼친 채로 시작한다 — 접힌 영역 뒤에 숨은 예약이 제출되면 안 된다.
-      setIsReservationOpen(true);
       setDeepLinkStatus('found');
       return;
     }
@@ -215,22 +207,9 @@ const InquiryForm = () => {
     if (next === 'FACILITY') return;
     setRoomId(null);
     setOccurredAt('');
-    // 기타로 오는데 고른·연결된 예약이 있으면 펼친 채로 — 출석에서 예약을 확정한 뒤 안내 문구를
-    // 따라 기타로 바꾼 학생이 카드를 못 보는 채로 그 예약이 실려 나가면 안 된다.
-    if (next === 'ETC' && (pickedReservation != null || existingLink)) {
-      setIsReservationOpen(true);
-    }
   };
 
-  // 기타의 예약 영역을 접으면 고른 예약도 지운다 — 카드가 화면에서 사라졌는데 reservationId 가
-  // 실려 나가면 학생이 보지도 지울 수도 없는 연결이 생긴다. 수정 모드의 기존 연결은 서버에
-  // 이미 있고 목록 카드에도 보이므로 접기만 한다.
-  const toggleReservationArea = () => {
-    if (isReservationOpen && pickedReservation) setPickedReservation(null);
-    setIsReservationOpen(open => !open);
-  };
-
-  const linkedLabel = existingLink ? linkedReservationLabel(inquiry) : null;
+  const linkedLabel = existingLink ? inquiryBookingSummary(inquiry) : null;
   const isFacility = category === 'FACILITY';
   const reservationRequired = category === 'ATTENDANCE';
   const hasReservation = pickedReservation != null || existingLink;
@@ -256,8 +235,11 @@ const InquiryForm = () => {
     pickedReservation?.reservationId ?? inquiry?.reservationId ?? null;
   const isPending = isEditMode ? isUpdating : isCreating;
 
+  const locked = isPending || submitted;
+  const remaining = CONTENT_MAX_LENGTH - content.length;
+
   const handleSubmit = async () => {
-    if (submittingRef.current) return;
+    if (submittingRef.current || locked) return;
     if (!canSubmit) return;
     submittingRef.current = true;
     try {
@@ -277,11 +259,11 @@ const InquiryForm = () => {
       if (isEditMode) {
         await updateInquiry({ inquiryId: inquiry.inquiryId, ...payload });
         openSuccessSnackbar('문의를 수정했습니다.', 3000);
+        navigate('/inquiry');
       } else {
         await createInquiry(payload);
-        openSuccessSnackbar('문의가 접수되었습니다.', 3000);
+        setSubmitted(true);
       }
-      navigate('/inquiry');
     } catch (error) {
       const code = error?.response?.data?.code;
       const normalizedCode = typeof code === 'string' ? code.trim() : null;
@@ -316,8 +298,13 @@ const InquiryForm = () => {
 
   if (isEditMode && isListPending) {
     return (
-      <div className="px-4 sm:px-8 py-8 max-w-2xl mx-auto">
-        <h1 className="font-bold text-2xl text-black mb-6">문의 수정</h1>
+      <div className="inquiry-page px-4 sm:px-8 py-8 max-w-2xl mx-auto">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-bold text-2xl text-black mb-6">
+          문의 수정
+        </h1>
         <p className="py-16 text-center text-gray-500">
           {EDIT_LOADING_MESSAGE}
         </p>
@@ -325,75 +312,11 @@ const InquiryForm = () => {
     );
   }
 
-  // 관련 예약 영역(출석·시설은 항상, 기타는 토글로). 내용(카드/스냅샷/없음)만 상태별로 갈리고,
-  // 버튼 줄은 어떤 상태에서도 같은 자리에 그린다 — 주 버튼이 언마운트되지 않아야 모달이
-  // 포커스를 되돌릴 곳을 잃지 않는다.
-  let reservationContent = null;
-  let primaryText = '예약 선택';
-  let primaryLabel;
-  let primaryDescribedBy = 'reservation-requirement';
-  let primaryClass = outlineButtonClass;
-  let secondaryButton = null;
-
-  if (pickedReservation) {
-    reservationContent = (
-      <ReservationCard
-        room={formatRoom(pickedReservation)}
-        time={formatReservationTime(pickedReservation)}
-        state={reservationStateLabel(pickedReservation)}
-      />
-    );
-    primaryText = '변경';
-    primaryLabel = '관련 예약 변경';
-    primaryClass = linkButtonClass;
-    if (existingLink) {
-      secondaryButton = (
-        <button
-          type="button"
-          aria-label="관련 예약 되돌리기"
-          onClick={clearPicked}
-          className={linkButtonClass}>
-          되돌리기
-        </button>
-      );
-    } else if (!reservationRequired) {
-      // ATTENDANCE 에서는 해제하면 제출만 잠기는 막다른 버튼이라 그리지 않는다.
-      secondaryButton = (
-        <button
-          type="button"
-          aria-label="관련 예약 선택 해제"
-          onClick={clearPicked}
-          className={linkButtonClass}>
-          선택 해제
-        </button>
-      );
-    }
-  } else if (existingLink) {
-    reservationContent = (
-      <>
-        <div className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 break-keep">
-          {/* 서버는 연결할 때 항상 스냅샷을 남기지만, 없으면 빈 상자가 되므로 대체 문구를 둔다. */}
-          {linkedLabel ?? '연결된 예약'}
-        </div>
-        <p className="mt-1 text-xs text-gray-500">{LINKED_RESERVATION_HINT}</p>
-      </>
-    );
-    primaryText = '다른 예약으로 변경';
-    primaryDescribedBy = undefined;
-    primaryClass = linkButtonClass;
-  }
-
-  // 내용이 없을 때는 "예약 선택" 버튼 하나뿐이라 원래대로 왼쪽에 둔다. 카드·스냅샷이 있으면
-  // 그 아래 보조 버튼과 함께 오른쪽으로 붙인다. 두 갈래 모두 완결된 리터럴이다.
-  const buttonsRowClass = reservationContent
-    ? 'mt-2 flex justify-end gap-4'
-    : 'flex justify-start';
-
-  // 딥링크 안내는 예약을 고르기 전까지만 — 고른 카드 위에 "아래에서 골라 주세요" 가 남으면 안 된다.
-  const showDeepLinkNotice = !pickedReservation;
-
   const reservationArea = (
-    <div role="group" aria-label="관련 예약">
+    <div
+      className="reservation-picker-empty"
+      role="group"
+      aria-label="관련 예약">
       <p className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-900">
         관련 예약
         <span
@@ -402,12 +325,12 @@ const InquiryForm = () => {
           {reservationRequired ? '필수' : '선택'}
         </span>
       </p>
-      {showDeepLinkNotice && deepLinkStatus === 'pending' && (
+      {deepLinkStatus === 'pending' && (
         <p className="mb-2 text-sm text-gray-500">
           {DEEP_LINK_PENDING_MESSAGE}
         </p>
       )}
-      {showDeepLinkNotice && deepLinkStatus === 'missing' && (
+      {deepLinkStatus === 'missing' && (
         <p
           role="status"
           aria-live="polite"
@@ -415,7 +338,7 @@ const InquiryForm = () => {
           {DEEP_LINK_MISSING_MESSAGE}
         </p>
       )}
-      {showDeepLinkNotice && deepLinkStatus === 'error' && (
+      {deepLinkStatus === 'error' && (
         <p
           role="status"
           aria-live="polite"
@@ -434,70 +357,76 @@ const InquiryForm = () => {
           </button>
         </p>
       )}
-      {reservationContent}
-      <div className={buttonsRowClass}>
-        <button
-          type="button"
-          ref={primaryButtonRef}
-          aria-label={primaryLabel}
-          aria-describedby={primaryDescribedBy}
-          onClick={openPicker}
-          className={primaryClass}>
-          {primaryText}
-        </button>
-        {secondaryButton}
-      </div>
-      {reservationRequired && (
-        <p className="mt-1 text-sm text-gray-500">
-          예약을 특정할 수 없는 출석 문제는 기타로
-        </p>
+      {existingLink && (
+        <div className="snapshot-booking">
+          <p>{linkedLabel ?? '연결된 예약'}</p>
+          <p>{LINKED_RESERVATION_HINT}</p>
+        </div>
       )}
+      <button
+        type="button"
+        ref={primaryButtonRef}
+        aria-describedby="reservation-requirement"
+        onClick={openPicker}
+        className={outlineButtonClass}>
+        {existingLink ? '다른 예약으로 변경' : '예약 선택'}
+      </button>
     </div>
   );
 
   return (
-    <div className="px-4 sm:px-8 py-8 max-w-2xl mx-auto">
-      <h1 className="font-bold text-2xl text-black mb-6">
-        {isEditMode ? '문의 수정' : '문의하기'}
-      </h1>
-
+    <div className="inquiry-page px-4 sm:px-8 py-8 max-w-2xl mx-auto">
+      <div className="inquiry-heading">
+        <h1 ref={headingRef} tabIndex={-1}>
+          {isEditMode ? '문의 수정' : '문의하기'}
+        </h1>
+        {category && (
+          <label className="category-switch">
+            <span className="sr-only">문의 유형</span>
+            <select
+              ref={categoryRef}
+              value={category}
+              disabled={locked}
+              onChange={e => changeCategory(e.target.value)}>
+              {CATEGORY_OPTIONS.map(key => (
+                <option key={key} value={key}>
+                  {CATEGORY_LABELS[key]}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </label>
+        )}
+      </div>
       <div className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-gray-900">
-            어떤 문의인가요?
-          </legend>
-          <div className="space-y-2">
-            {CATEGORY_OPTIONS.map(key => (
-              <label
-                key={key}
-                className={
-                  category === key ? optionCardSelectedClass : optionCardClass
-                }>
-                <input
-                  type="radio"
-                  name="category"
-                  value={key}
-                  checked={category === key}
-                  onChange={() => changeCategory(key)}
-                  className="h-4 w-4 accent-[#002D56] focus:outline-none"
-                />
-                <span className="flex flex-col">
-                  <span className="text-sm font-semibold text-gray-900">
-                    {CATEGORY_LABELS[key]}
-                  </span>
-                  <span className="text-xs text-gray-500">
-                    {CATEGORY_HINTS[key]}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        {category === 'ATTENDANCE' && reservationArea}
+        {!category && (
+          <fieldset disabled={locked}>
+            <legend className="mb-2 text-sm font-medium text-gray-900">
+              문의 유형
+            </legend>
+            <div className="inquiry-categories">
+              {CATEGORY_OPTIONS.map(key => (
+                <label key={key}>
+                  <input
+                    type="radio"
+                    name="category"
+                    value={key}
+                    checked={category === key}
+                    onChange={() => {
+                      moveToCategory.current = true;
+                      changeCategory(key);
+                    }}
+                    className="h-4 w-4 accent-[#002D56] focus:outline-none"
+                  />
+                  <span>{CATEGORY_LABELS[key]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         {isFacility && (
-          <>
+          <fieldset disabled={locked} className="facility-fields">
             <fieldset
               ref={roomsFieldsetRef}
               tabIndex={-1}
@@ -547,7 +476,7 @@ const InquiryForm = () => {
                       {roomId === room.roomId && (
                         <Check aria-hidden="true" className="h-4 w-4" />
                       )}
-                      {room.roomName}
+                      {formatInquiryRoom(room.roomName)}
                     </label>
                   ))}
                 </div>
@@ -586,63 +515,147 @@ const InquiryForm = () => {
                 </p>
               )}
             </div>
-
-            {reservationArea}
-          </>
+          </fieldset>
         )}
 
-        {category === 'ETC' && (
-          <div>
-            <button
-              type="button"
-              aria-expanded={isReservationOpen}
-              aria-controls={
-                isReservationOpen ? 'etc-reservation-area' : undefined
-              }
-              onClick={toggleReservationArea}
-              className={linkButtonClass}>
-              관련 예약 연결(선택)
-              <span aria-hidden="true" className="ml-1">
-                {isReservationOpen ? '⌃' : '⌄'}
-              </span>
-            </button>
-            {isReservationOpen && (
-              <div id="etc-reservation-area" className="mt-2">
+        {category &&
+          (pickedReservation ? (
+            <div className="reservation-sheet">
+              <ReservationCallout
+                reservation={pickedReservation}
+                category="관련 예약"
+                action={
+                  <>
+                    <button
+                      type="button"
+                      ref={primaryButtonRef}
+                      disabled={locked}
+                      className="sub-action"
+                      onClick={openPicker}>
+                      예약 변경
+                    </button>
+                    {(existingLink || !reservationRequired) && (
+                      <button
+                        type="button"
+                        disabled={locked}
+                        className="sub-action"
+                        onClick={clearPicked}>
+                        {existingLink ? '되돌리기' : '연결 해제'}
+                      </button>
+                    )}
+                  </>
+                }
+              />
+              <AttendanceProcess
+                key={category + ':' + pickedReservation.reservationId}
+                reservationId={pickedReservation.reservationId}
+                optional={!reservationRequired}
+              />
+            </div>
+          ) : (
+            <>
+              <fieldset className="selection-fields" disabled={locked}>
                 {reservationArea}
-              </div>
-            )}
-          </div>
-        )}
-
+              </fieldset>
+              {existingLink && (
+                <AttendanceProcess
+                  key={category + ':' + selectedId}
+                  reservationId={selectedId}
+                  optional={!reservationRequired}
+                />
+              )}
+            </>
+          ))}
         {category && (
-          <div>
-            <label
-              htmlFor="content"
-              className="mb-2 block text-sm font-medium text-gray-900">
-              문의 내용
-            </label>
-            <textarea
-              id="content"
-              rows={6}
-              maxLength={CONTENT_MAX_LENGTH}
-              placeholder={CONTENT_PLACEHOLDERS[category]}
-              className={fieldClass}
-              value={content}
-              onChange={e => setContent(e.target.value)}
-            />
-            <p className="mt-1 text-right text-sm text-gray-500">
-              {content.length} / {CONTENT_MAX_LENGTH}
-            </p>
-          </div>
+          <section className="inquiry-writing" aria-labelledby="writing-title">
+            <div className="writing-heading">
+              <h2 id="writing-title">
+                <label htmlFor="content">문의 내용</label>
+              </h2>
+              {!submitted && <span className="required-mark">필수</span>}
+              {!submitted && (
+                <span id="content-count" className="editor-count">
+                  {remaining.toLocaleString('ko-KR')}자 남음
+                </span>
+              )}
+            </div>
+            <div className="inquiry-editor">
+              <textarea
+                id="content"
+                rows={3}
+                readOnly={locked}
+                placeholder="문의할 내용을 입력해 주세요."
+                required
+                maxLength={CONTENT_MAX_LENGTH}
+                value={content}
+                aria-describedby={
+                  submitted
+                    ? undefined
+                    : contentWasBlurred && content.length > 0 && !contentValid
+                      ? 'content-count content-warning'
+                      : 'content-count'
+                }
+                onBlur={() => setContentWasBlurred(true)}
+                onChange={e => setContent(e.target.value)}
+              />
+              <div className="editor-actions">
+                {contentWasBlurred && content.length > 0 && !contentValid && (
+                  <p id="content-warning" role="status">
+                    문의 내용을 입력해 주세요.
+                  </p>
+                )}
+                {submitted && (
+                  <Link className="new-inquiry" to="/inquiry">
+                    내 문의 보기
+                  </Link>
+                )}
+                {submitted && (
+                  <button
+                    className="new-inquiry"
+                    type="button"
+                    onClick={() =>
+                      navigate('/inquiry/new', {
+                        replace: true,
+                        state: { newInquiry: true },
+                      })
+                    }>
+                    새 문의 작성
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="inquiry-submit"
+                  data-state={
+                    submitted ? 'done' : isPending ? 'pending' : 'idle'
+                  }
+                  disabled={!locked && !canSubmit}
+                  aria-disabled={locked || !canSubmit}
+                  aria-describedby={
+                    !submitted && !canSubmit ? 'content-count' : undefined
+                  }
+                  onClick={handleSubmit}>
+                  {isPending && (
+                    <span className="send-spinner" aria-hidden="true" />
+                  )}
+                  {submitted
+                    ? '접수 완료'
+                    : isPending
+                      ? '보내는 중'
+                      : isEditMode
+                        ? '수정하기'
+                        : '문의 보내기'}
+                </button>
+                <span role="status" aria-live="polite" className="sr-only">
+                  {submitted
+                    ? '문의가 접수되었습니다.'
+                    : isPending
+                      ? '문의를 보내는 중입니다.'
+                      : ''}
+                </span>
+              </div>
+            </div>
+          </section>
         )}
-
-        <button
-          type="button"
-          disabled={!canSubmit || isPending}
-          onClick={handleSubmit}
-          className={primaryButtonClass}>
-          {isEditMode ? '수정하기' : '제출하기'}
-        </button>
       </div>
 
       <ReservationPickerModal
@@ -668,4 +681,9 @@ const InquiryForm = () => {
   );
 };
 
-export default InquiryForm;
+export default function InquiryFormPage() {
+  const location = useLocation();
+  return (
+    <InquiryForm key={location.key} focusHeading={location.state?.newInquiry} />
+  );
+}

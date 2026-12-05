@@ -1,0 +1,659 @@
+.inquiry-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inquiry-categories label {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid #cbd3db;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+  background: #fff;
+}
+.inquiry-categories label:has(input:checked) {
+  border-color: #002d56;
+  background: #f2f6fa;
+  color: #002d56;
+  font-weight: 650;
+  box-shadow: none;
+}
+.inquiry-categories label:focus-within {
+  outline: 2px solid #002d56;
+  outline-offset: 2px;
+}
+.inquiry-categories input {
+  width: 14px;
+  height: 14px;
+  accent-color: #002d56;
+}
+.sub-action {
+  min-height: 44px;
+  padding: 0 8px;
+  color: #153a56;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sub-action:focus-visible {
+  outline: 2px solid #002d56;
+  outline-offset: 2px;
+}
+.inquiry-page {
+  max-width: 736px;
+  padding-top: 36px;
+  --inquiry-inset: 24px;
+}
+.selection-fields {
+  min-width: 0;
+}
+.reservation-sheet {
+  background: #f5f6f8;
+  border-radius: 12px;
+}
+.reservation-callout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'kind action' 'booking action';
+  gap: 4px 16px;
+  align-items: center;
+  padding: 20px 24px 0;
+}
+.reservation-kind {
+  grid-area: kind;
+  color: #5b6270;
+  font-size: 13px;
+  line-height: 18px;
+}
+.reservation-identifiers {
+  grid-area: booking;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.reservation-identifiers strong {
+  color: #182a3b;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.room-suffix {
+  margin-left: 2px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.reservation-when {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: #344251;
+  font-size: 15px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.reservation-when time,
+.reservation-when > span:first-child {
+  white-space: nowrap;
+}
+.reservation-actions {
+  grid-area: action;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.reservation-actions button {
+  min-width: 44px;
+}
+.reservation-sheet > .attendance-callout {
+  margin: 0;
+  padding: 20px 24px 16px;
+}
+.attendance-callout h2 {
+  color: #182a3b;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+}
+.attendance-callout > :first-child {
+  margin-bottom: 8px;
+}
+.attendance-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #5b6270;
+}
+.attendance-time > span {
+  color: inherit;
+}
+.attendance-callout .step-title {
+  color: #213549;
+  font-size: 14px;
+}
+.attendance-callout .step-time {
+  font-size: 13px;
+  line-height: 18px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.attendance-callout .step-node {
+  width: 9px;
+  height: 9px;
+}
+.attendance-callout .attendance-track {
+  margin: 4px 0 2px;
+}
+.attendance-callout .attendance-step > div {
+  gap: 4px;
+  height: 100%;
+}
+.step-outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.attendance-reason {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: #4b5d6b;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.reservation-actions .sub-action {
+  min-height: 44px;
+  padding: 0 8px;
+  margin-right: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #344251;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: #959da7;
+  text-underline-offset: 4px;
+}
+.reservation-actions .sub-action:disabled {
+  color: #676d77;
+  text-decoration: none;
+}
+.history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  min-height: 36px;
+  color: #4d5864;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.history-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.history-toggle:focus-visible,
+.inquiry-submit:focus-visible {
+  outline: 2px solid #002d56;
+  outline-offset: 2px;
+}
+.event-history {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  border-top: 1px solid #e2e5eb;
+}
+.record-details[hidden] {
+  display: none;
+}
+.event-history li,
+.record-note {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 16px;
+  align-items: baseline;
+  padding: 9px 0;
+}
+.event-history li + li {
+  border-top: 1px solid #eff1f4;
+}
+.event-history time {
+  font-size: 13px;
+  line-height: 18px;
+}
+.record-details .attendance-reason {
+  margin-top: 4px;
+}
+.record-note {
+  margin-top: 12px;
+  border-top: 1px solid #e2e5eb;
+}
+.record-note > span {
+  color: #5b6270;
+  font-size: 13px;
+}
+.inquiry-page .space-y-4 > .inquiry-writing {
+  margin-top: 24px;
+  padding: 0;
+  background: #fff;
+  border: 1px solid #a2afbd;
+  border-radius: 12px;
+}
+.writing-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 18px var(--inquiry-inset) 0;
+}
+.writing-heading label {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  color: #182a3b;
+}
+.required-mark {
+  font-size: 12px;
+  line-height: 16px;
+  color: #676d77;
+}
+.editor-count {
+  margin-left: auto;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: #5b6270;
+}
+.inquiry-editor textarea {
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  field-sizing: content;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 16px var(--inquiry-inset);
+  box-shadow: none;
+  resize: none;
+  color: #151a22;
+  font-size: 16px;
+  line-height: 24px;
+  outline: none;
+}
+.inquiry-editor textarea::placeholder {
+  color: #66717d;
+}
+.editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0 var(--inquiry-inset) 16px;
+}
+.new-inquiry {
+  border-radius: 8px;
+  color: #465564;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+.new-inquiry:focus-visible {
+  outline: 2px solid #002d56;
+  outline-offset: 2px;
+}
+#content-warning {
+  margin-right: auto;
+  font-size: 13px;
+  color: #b42318;
+}
+.inquiry-submit {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 120px;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #002d56;
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.inquiry-submit:disabled {
+  background: #e8eaee;
+  color: #656d77;
+  cursor: default;
+}
+.inquiry-submit[aria-disabled='true'] {
+  cursor: default;
+}
+.inquiry-submit[data-state='done'] {
+  background: #1b7a4c;
+  color: white;
+}
+.send-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #7892a9;
+  border-top-color: white;
+  animation: send-turn 0.8s linear infinite;
+}
+.inquiry-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  min-height: 44px;
+}
+.inquiry-heading h1 {
+  color: #182a3b;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.category-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: #344251;
+}
+.category-switch select {
+  appearance: none;
+  field-sizing: content;
+  min-height: 44px;
+  padding: 0 26px 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.category-switch select:focus-visible {
+  outline: 2px solid #002d56;
+  outline-offset: 1px;
+}
+.category-switch select:disabled {
+  cursor: default;
+}
+.category-switch:has(select:disabled) svg {
+  visibility: hidden;
+}
+.category-switch svg {
+  position: absolute;
+  right: 4px;
+  pointer-events: none;
+}
+.facility-fields {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  margin-bottom: 20px;
+}
+.facility-fields input[type='datetime-local'] {
+  min-height: 44px;
+  max-width: 280px;
+}
+.reservation-actions .sub-action:last-child {
+  margin-right: -8px;
+}
+.attendance-result,
+.history-toggle {
+  white-space: nowrap;
+}
+.attendance-result > span {
+  font-size: 15px;
+  font-weight: 650;
+}
+.attendance-body[hidden] {
+  display: none;
+}
+.attendance-callout:has(.attendance-body[hidden]) > :first-child {
+  margin-bottom: 0;
+}
+.inquiry-writing:has(textarea:focus) {
+  outline: 2px solid #002d56;
+  outline-offset: -1px;
+}
+.attendance-header,
+.attendance-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendance-actions {
+  margin-left: auto;
+}
+.attendance-notice {
+  font-size: 14px;
+  padding: 8px 0;
+  color: #475569;
+}
+.record-refresh {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  color: #344251;
+}
+.inquiry-submit[data-state='pending'] {
+  background: #002d56;
+  color: white;
+}
+.editor-actions .new-inquiry:first-child {
+  margin-right: auto;
+}
+.snapshot-booking {
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  background: #f5f6f8;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.snapshot-booking p + p {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #5b6270;
+}
+.record-refresh:focus-visible {
+  outline: 2px solid #002d56;
+  outline-offset: 1px;
+}
+@keyframes send-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .send-spinner {
+    animation: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .reservation-actions .sub-action:enabled:hover,
+  .new-inquiry:hover {
+    color: #002d56;
+    text-decoration-color: currentColor;
+  }
+  .history-toggle:hover {
+    background: #f1f4f7;
+  }
+  .inquiry-submit:not([aria-disabled='true']):hover {
+    background: #003b70;
+  }
+  .category-switch select:enabled:hover {
+    background: #f3f5f7;
+  }
+}
+@media (min-width: 720px) {
+  .attendance-callout .step-node {
+    order: 0;
+  }
+  .attendance-callout .step-title {
+    order: 1;
+  }
+  .attendance-callout .step-time {
+    order: 2;
+    padding: 0;
+    margin: 0;
+  }
+  .attendance-callout .step-outcome {
+    order: 3;
+    gap: 4px;
+  }
+}
+@media (max-width: 719.95px) {
+  .inquiry-page {
+    padding-top: 24px;
+    --inquiry-inset: 16px;
+  }
+  .reservation-callout {
+    padding: 8px 16px 0;
+    gap: 0 8px;
+    grid-template-areas: 'kind action' 'booking booking';
+  }
+  .reservation-identifiers {
+    gap: 4px 12px;
+  }
+  .reservation-identifiers strong {
+    font-size: 24px;
+    line-height: 32px;
+  }
+  .reservation-when {
+    gap: 0 8px;
+    font-size: 14px;
+  }
+  .reservation-sheet > .attendance-callout {
+    padding: 12px 16px 16px;
+  }
+  .attendance-callout > :first-child {
+    margin-bottom: 0;
+  }
+  .attendance-callout .attendance-track {
+    margin: 0;
+  }
+  .attendance-callout .attendance-step {
+    border-top: 0;
+  }
+  .attendance-callout .attendance-step:not(:last-child)::after {
+    display: block;
+    content: '';
+    position: absolute;
+    top: 20px;
+    bottom: -20px;
+    left: 4px;
+    width: 1px;
+    height: auto;
+    background: #cdd7d3;
+  }
+  .attendance-callout .attendance-step > div {
+    display: grid;
+    grid-template-columns: 9px auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 8px;
+    padding: 10px 0;
+    text-align: left;
+  }
+  .attendance-callout .step-node {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  .attendance-callout .step-title {
+    grid-area: 1 / 2;
+    white-space: nowrap;
+  }
+  .attendance-callout .step-outcome {
+    display: contents;
+  }
+  .attendance-callout .step-outcome > :first-child {
+    grid-area: 1 / 3;
+  }
+  .attendance-callout .step-time {
+    grid-area: 1 / 4;
+    text-align: right;
+    padding: 0;
+    margin: 0;
+  }
+  .reservation-actions .sub-action,
+  .history-toggle,
+  .inquiry-submit {
+    min-height: 44px;
+  }
+  .inquiry-editor textarea {
+    min-height: 120px;
+  }
+  .new-inquiry {
+    min-height: 44px;
+  }
+  .inquiry-page .space-y-4 > .inquiry-writing {
+    margin-top: 20px;
+  }
+  .event-history li,
+  .record-note {
+    grid-template-columns: 99px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .inquiry-heading {
+    margin-bottom: 12px;
+  }
+  .inquiry-heading h1 {
+    font-size: 25px;
+  }
+  .writing-heading {
+    padding-top: 16px;
+  }
+}
+@media (max-width: 359px) {
+  .reservation-identifiers {
+    column-gap: 8px;
+  }
+  .reservation-identifiers strong {
+    font-size: 22px;
+  }
+  .reservation-when {
+    gap: 0 4px;
+  }
+  .attendance-callout h2 {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .attendance-callout > :first-child,
+  .attendance-callout > :first-child > div {
+    gap: 2px;
+  }
+  .attendance-callout .history-toggle {
+    padding: 0 2px;
+  }
+  .attendance-callout .attendance-step > div {
+    column-gap: 5px;
+  }
+}

@@ -8,6 +8,7 @@
     "@emotion/styled": "^11.14.0",
     "@mui/lab": "^5.0.0-alpha.170",
     "@mui/material": "^7.0.2",
+    "@studyroom/design": "https://github.com/hufs-hexagon-talent/design/releases/download/v0.2.0/studyroom-design-0.2.0.tgz",
     "@tanstack/react-query": "^5.40.0",
     "axios": "1.21.1",
     "date-fns": "^3.6.0",

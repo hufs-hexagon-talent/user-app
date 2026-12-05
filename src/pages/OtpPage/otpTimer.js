@@ -37,13 +37,17 @@ export const isOtpExpired = (expiresAt, now) =>
 // 실패는 'stale' 로 구분해 화면이 "새 QR 을 못 받았다" 는 사실과 남은 시간을 함께 알린다.
 // QR 을 감추는 것은 보여 줄 값이 없거나 정말 만료됐을 때뿐이다. 문 앞의 학생이 대면 출석에
 // 쓸 수 있는 수단을 재조회 실패 한 번으로 잃지 않게 한다.
+// 서버가 발급을 거절한 경우(isRefused)는 실패와 다르다. 출석을 마쳤거나 예약이 끝나 화면의 QR 을
+// 더 쓸 일이 없으므로 'refused' 로 구분해 QR 과 "새 QR 을 못 받았다" 안내를 보이지 않는다.
 export const getOtpView = ({
   hasOtp,
   isPending,
   isFetching,
   isError,
   isExpired,
+  isRefused = false,
 }) => {
+  if (isRefused) return 'refused';
   if (hasOtp && !isExpired) return isError ? 'stale' : 'ready';
   if (isPending || isFetching) return 'loading';
   if (hasOtp && isExpired) return 'expired';
