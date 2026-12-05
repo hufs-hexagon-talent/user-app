@@ -2,12 +2,16 @@ import React from 'react';
 
 import './BooEmptyState.css';
 
+import booCheckinDone from '../assets/boo/checkin-done.png';
+import booCheckinEmpty from '../assets/boo/checkin-empty.png';
 import booGreet from '../assets/boo/greet.png';
 import booInquiry from '../assets/boo/inquiry.png';
 import booReservation from '../assets/boo/reservation.png';
 import booRest from '../assets/boo/rest.png';
 
 const illustrations = {
+  checkinDone: booCheckinDone,
+  checkinEmpty: booCheckinEmpty,
   greet: booGreet,
   inquiry: booInquiry,
   reservation: booReservation,
