@@ -215,7 +215,7 @@ const InquiryForm = ({ focusHeading }) => {
   const hasReservation = pickedReservation != null || existingLink;
   const contentValid = content.trim().length > 0;
   const occurredProblem = isFacility ? occurredAtProblem(occurredAt) : null;
-  // 분기 순서가 중요하다: 목록이 손에 있으면 재조회가 실패해도 세그먼트를 그린다(피커·내 문의
+  // 분기 순서가 중요하다: 목록이 손에 있으면 재조회가 실패해도 세그먼트를 그린다(피커·문의 내역
   // 목록과 같은 순서). react-query v5 는 재조회 실패 시 data 를 유지한 채 isError 만 켜는데,
   // 그때 안내 상자까지 같이 뜨면 세그먼트가 눈앞에 있는데도 방 없이 제출이 열린다.
   const roomsReady = Array.isArray(rooms) && rooms.length > 0;
@@ -606,7 +606,7 @@ const InquiryForm = ({ focusHeading }) => {
                 )}
                 {submitted && (
                   <Link className="new-inquiry" to="/inquiry">
-                    내 문의 보기
+                    문의 내역 보기
                   </Link>
                 )}
                 {submitted && (

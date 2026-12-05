@@ -88,11 +88,11 @@ const expectInquiryOrder = (scope, contents) => {
   });
 };
 describe('MyInquiries', () => {
-  it('제목은 내 문의다', () => {
+  it('제목은 문의 내역이다', () => {
     render(<MyInquiries />);
     expect(
       screen.getByRole('heading', {
-        name: '내 문의',
+        name: '문의 내역',
       }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/1:1/)).toBeNull();

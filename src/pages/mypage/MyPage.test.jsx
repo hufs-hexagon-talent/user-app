@@ -54,12 +54,12 @@ describe('MyPage 문의 섹션', () => {
   });
 
   // Notion 폼을 새 창으로 열던 자리를 인앱 화면 이동으로 바꿨다. window.open 이 다시 호출되면 회귀다.
-  it('내 문의를 누르면 목록으로 가고 창을 새로 열지 않는다', () => {
+  it('문의 내역을 누르면 목록으로 가고 창을 새로 열지 않는다', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {});
     render(<MyPage />);
     fireEvent.click(
       screen.getByRole('button', {
-        name: '내 문의',
+        name: '문의 내역',
       }),
     );
     expect(mockNavigate).toHaveBeenCalledWith('/inquiry');

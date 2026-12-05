@@ -224,7 +224,7 @@ const MyInquiries = () => {
       {/* 문의하기 버튼은 로딩·실패·빈 목록에서도 항상 그린다. 목록 API 가 죽어도 접수 경로가
           살아 있어야 한다(폼은 이 API 에 의존하지 않는다). */}
       <div className="flex items-center justify-between mb-6">
-        <h1 className="font-bold text-2xl text-black">내 문의</h1>
+        <h1 className="font-bold text-2xl text-black">문의 내역</h1>
         <button
           type="button"
           onClick={() => navigate('/inquiry/new')}
