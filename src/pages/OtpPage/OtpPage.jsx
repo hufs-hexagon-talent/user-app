@@ -5,12 +5,9 @@ import { RotateCw } from 'lucide-react';
 
 import { Link, useSearchParams } from 'react-router-dom';
 import { useUserReservation } from '../../api/reservation.api';
-import {
-  canOpenReservationQr,
-  formatReservationTime,
-  formatRoom,
-} from '../inquiry/reservationView';
+import { formatReservationTime } from '../inquiry/reservationView';
 import { isQrRefused, useOtp } from '../../api/checkin.api';
+import { qrCandidates, qrRows, qrTarget } from './qrTarget';
 import {
   getOtpView,
   getRemainingSeconds,
@@ -50,7 +47,8 @@ const TimerCircularProgressBar = ({ radius, strokeWidth, progress }) => {
   );
 };
 
-export const ReservationQrCode = ({ reservation, onRefused }) => {
+// rows 는 QR 위에 보여 줄 예약이다. 주지 않으면 QR 이 가리키는 예약 하나를 보여 준다.
+export const ReservationQrCode = ({ reservation, rows, onRefused }) => {
   const [now, setNow] = useState(() => Date.now());
   const [radius, setRadius] = useState(170);
 
@@ -139,12 +137,7 @@ export const ReservationQrCode = ({ reservation, onRefused }) => {
   return (
     <div>
       <h1 className="text-center text-3xl mt-12">출석 QR</h1>
-      <p className="mt-3 text-center font-medium">
-        {reservation.roomName}호 · {reservation.partitionNumber}번 자리
-        <span className="mt-1 block text-sm font-normal">
-          {formatReservationTime(reservation)}
-        </span>
-      </p>
+      <QrRows rows={rows ?? [{ reservation, open: true }]} />
       <div className="flex justify-center mt-10 relative">
         <TimerCircularProgressBar
           radius={radius}
@@ -206,46 +199,80 @@ export const ReservationQrCode = ({ reservation, onRefused }) => {
   );
 };
 
+// 지금 QR 을 대면 출석되는 예약. 출석 가능 시간이 열린 예약이 둘 이상이면 함께 출석된다는 것을 알린다.
+// 서버는 QR 을 댄 호실의 예약만 출석 처리하므로, 호실이 다르면 그 사실을 알린다.
+const QrRows = ({ rows }) => {
+  const open = rows.filter(row => row.open);
+  const rooms = new Set(open.map(row => row.reservation.roomName));
+  return (
+    <div className="mt-3 text-center">
+      {open.length > 1 && (
+        <p className="text-sm text-gray-700 break-keep">
+          {rooms.size === 1
+            ? '아래 예약이 함께 출석됩니다.'
+            : 'QR 을 댄 호실의 예약이 출석됩니다.'}
+        </p>
+      )}
+      <ul>
+        {rows.map(({ reservation, open: isOpen }) => (
+          <li key={reservation.reservationId} className="mt-2 font-medium">
+            {reservation.roomName}호 · {reservation.partitionNumber}번 자리
+            <span className="mt-1 block text-sm font-normal">
+              {formatReservationTime(reservation)}
+            </span>
+            {!isOpen && (
+              <span className="block text-sm font-normal text-gray-600">
+                시작 15분 전부터 출석할 수 있습니다.
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+// 예약의 출석 가능 시간이 열리고 닫히는 것을 따라가도록 1초마다 시각을 새로 읽는다.
+const useNow = () => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  return now;
+};
+
 export default function OtpPage() {
   const [params] = useSearchParams();
   const id = params.get('reservationId');
   const query = useUserReservation();
   const { refetch: refetchReservations } = query;
-  // 서버가 QR 발급을 거절한 예약. 내 예약 목록이 아직 열 수 있는 예약으로 알고 있어도 QR 화면을
-  // 닫고, 목록을 다시 읽어 그 예약이 지금 어떤 상태인지로 안내한다. checked 는 다시 읽기가 끝났는지다.
-  const [refusal, setRefusal] = useState(null);
+  const now = useNow();
+  // 서버가 QR 발급을 거절한 예약 번호. 출석했거나 관리자가 상태를 확정한 예약이다. 내 예약 목록이
+  // 아직 열 수 있는 예약으로 알고 있어도 다시 고르지 않고, 목록을 다시 읽어 지금 상태로 안내한다.
+  // checking 은 거절 뒤 목록을 다시 읽는 요청이 몇 개 남았는지다.
+  const [refused, setRefused] = useState([]);
+  const [checking, setChecking] = useState(0);
+  const candidates = qrCandidates(query.data, refused, now);
+  // 주소에 예약 번호가 없으면 예약을 고르게 하지 않고 시작이 가장 이른 예약의 QR 을 바로 연다.
+  // 그 예약이 끝나면 다음 예약으로 바뀐다. 주소에 예약 번호가 있으면(내 예약 조회의 출석 QR) 그 예약이다.
+  const target = qrTarget(candidates, id);
+  const targetId = target ? String(target.reservationId) : null;
   const onRefused = useCallback(() => {
-    setRefusal({ id, checked: false });
-    refetchReservations().finally(() =>
-      setRefusal(current =>
-        current?.id === id ? { id, checked: true } : current,
-      ),
-    );
-  }, [id, refetchReservations]);
-  const isRefused = id !== null && refusal?.id === id;
-  const choices = (query.data ?? [])
-    .filter(canOpenReservationQr)
-    .sort(
-      (a, b) =>
-        new Date(a.reservationStartTime) - new Date(b.reservationStartTime),
-    );
-  const requested = (query.data ?? []).find(
-    row => String(row.reservationId) === id,
-  );
-  const selected = isRefused
-    ? undefined
-    : choices.find(row => String(row.reservationId) === id);
-  if (selected)
+    if (targetId === null) return;
+    setRefused(list => (list.includes(targetId) ? list : [...list, targetId]));
+    setChecking(count => count + 1);
+    refetchReservations().finally(() => setChecking(count => count - 1));
+  }, [targetId, refetchReservations]);
+  if (target)
     return (
       <section className="mx-auto max-w-xl px-3 text-center">
         <ReservationQrCode
-          key={selected.reservationId}
-          reservation={selected}
+          key={target.reservationId}
+          reservation={target}
+          rows={qrRows(candidates, target, now)}
           onRefused={onRefused}
         />
-        <Link className="inline-block p-3 font-medium underline" to="/otp">
-          다른 예약 선택
-        </Link>
         <Link
           className="inline-block p-3 font-medium underline"
           to={historyUrl(params)}>
@@ -253,6 +280,18 @@ export default function OtpPage() {
         </Link>
       </section>
     );
+  const rows = query.data ?? [];
+  const requested = rows.find(row => String(row.reservationId) === id);
+  const isChecking =
+    checking > 0 && (id === null ? refused.length > 0 : refused.includes(id));
+  const attended =
+    id === null
+      ? refused.some(
+          refusedId =>
+            rows.find(row => String(row.reservationId) === refusedId)
+              ?.reservationState === 'VISITED',
+        )
+      : requested?.reservationState === 'VISITED';
   return (
     <section className="mx-auto my-12 max-w-xl px-5">
       <h1 className="text-2xl font-semibold">출석 QR</h1>
@@ -261,37 +300,23 @@ export default function OtpPage() {
           ? '예약을 불러오는 중입니다.'
           : query.isError
             ? '예약을 불러오지 못했습니다.'
-            : id
-              ? isRefused && !refusal.checked
-                ? '예약 상태를 확인하는 중입니다.'
-                : requested?.reservationState === 'VISITED'
+            : isChecking
+              ? '예약 상태를 확인하는 중입니다.'
+              : id !== null
+                ? attended
                   ? '출석이 완료된 예약입니다.'
                   : '이 예약의 QR을 열 수 없습니다.'
-              : choices.length
-                ? 'QR을 열 예약을 선택해 주세요.'
-                : '출석 QR을 열 수 있는 예약이 없습니다.'}
+                : attended
+                  ? '출석이 완료되었습니다.'
+                  : '출석 QR을 열 수 있는 예약이 없습니다.'}
       </p>
       {query.isError && (
         <button className="p-3 underline" onClick={() => query.refetch()}>
           다시 시도
         </button>
       )}
-      <ul className="mt-5 divide-y border-y">
-        {choices.map(row => (
-          <li key={row.reservationId}>
-            <Link
-              className="block py-4 hover:underline focus-visible:outline"
-              to={`/otp?reservationId=${row.reservationId}&page=${Number(params.get('page')) || 1}`}>
-              <strong>{formatRoom(row)}</strong>
-              <span className="block text-sm">
-                {formatReservationTime(row)}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
       <Link
-        className="mt-4 inline-block py-3 underline"
+        className="mt-4 block py-3 underline"
         to={historyUrl(params)}>
         내 예약 조회
       </Link>
