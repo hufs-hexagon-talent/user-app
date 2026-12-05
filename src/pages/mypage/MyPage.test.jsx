@@ -134,9 +134,14 @@ describe('MyPage 이용 기록', () => {
       isError: false,
     });
     render(<MyPage />);
+    expect(
+      within(usageRegion()).getByRole('heading', {
+        name: '세미나실 이용 시간',
+      }),
+    ).toBeInTheDocument();
     expect(usageRegion()).toHaveTextContent(/2\s*시간\s*30\s*분/);
     expect(usageRegion()).toHaveTextContent('1회');
-    expect(usageRegion()).toHaveTextContent('출석한 예약 시간 기준');
+    expect(usageRegion()).toHaveTextContent('내가 예약하고 출석한 시간 기준');
     expect(screen.queryByText('이번 학기')).toBeNull();
     expect(
       screen.getByText('홍길동').compareDocumentPosition(usageRegion()) &
@@ -214,7 +219,7 @@ describe('MyPage 이용 기록', () => {
   it('정상 조회한 출석 기록이 없을 때 첫 기록 안내를 보여준다', () => {
     render(<MyPage />);
     expect(usageRegion()).toHaveTextContent('첫 기록을 기다리고 있어요');
-    expect(usageRegion()).toHaveTextContent('출석한 예약 시간 기준');
+    expect(usageRegion()).toHaveTextContent('내가 예약하고 출석한 시간 기준');
   });
   it('유효하지 않은 출석 시각은 일부 합계나 빈 기록으로 표시하지 않는다', () => {
     useUserReservation.mockReturnValue({

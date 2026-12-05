@@ -26,7 +26,7 @@ const UsageSummaryCard = ({ summary, isPending, isError, onRetry }) => {
 
   return (
     <section className="usage-summary-card" aria-label="세미나실 이용 기록">
-      <h2 className="usage-summary-card__title">세미나실에서 쌓은 시간</h2>
+      <h2 className="usage-summary-card__title">세미나실 이용 시간</h2>
       <div className="usage-summary-card__main">
         <div className="usage-summary-card__record">
           {hasSummary ? (
@@ -92,7 +92,9 @@ const UsageSummaryCard = ({ summary, isPending, isError, onRetry }) => {
           {retryButton}
         </div>
       )}
-      <p className="usage-summary-card__caption">출석한 예약 시간 기준</p>
+      <p className="usage-summary-card__caption">
+        내가 예약하고 출석한 시간 기준
+      </p>
     </section>
   );
 };
