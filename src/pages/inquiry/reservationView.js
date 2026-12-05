@@ -148,6 +148,15 @@ export function inquiryBookingSummary(inquiry) {
   return `${formatInquiryRoom(room)} · ${shortDay.format(date)} ${start}–${end}${canceled}`;
 }
 
-export const canOpenReservationQr = reservation =>
+export const canOpenReservationQr = (reservation, now = Date.now()) =>
   reservation.reservationState === 'NOT_VISITED' &&
-  new Date(reservation.reservationEndTime).getTime() >= Date.now();
+  new Date(reservation.reservationEndTime).getTime() >= now;
+
+// 서버의 출석 가능 시간과 같은 기준이다. 시작 15분 전부터 종료 시각까지이고 양 끝을 포함한다.
+export const CHECK_IN_EARLY_MS = 15 * 60 * 1000;
+
+export const isCheckInOpen = (reservation, now = Date.now()) => {
+  const start = new Date(reservation.reservationStartTime).getTime();
+  const end = new Date(reservation.reservationEndTime).getTime();
+  return start - CHECK_IN_EARLY_MS <= now && now <= end;
+};

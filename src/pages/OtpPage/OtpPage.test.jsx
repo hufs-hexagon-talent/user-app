@@ -25,7 +25,7 @@ vi.mock('../../api/user.api', () => ({
 }));
 vi.mock('../../api/checkin.api', async importOriginal => ({
   ...(await importOriginal()),
-  useOtp: () => mockUseOtp(),
+  useOtp: reservationId => mockUseOtp(reservationId),
 }));
 vi.mock('../../api/reservation.api', () => ({
   useUserReservation: () => mockUseUserReservation(),
@@ -79,9 +79,9 @@ const reservationQuery = overrides => ({
   isFetching: false,
   ...overrides,
 });
-const renderRoute = () =>
+const renderRoute = (path = '/otp?reservationId=1') =>
   render(
-    <MemoryRouter initialEntries={['/otp?reservationId=1']}>
+    <MemoryRouter initialEntries={[path]}>
       <OtpRoute />
     </MemoryRouter>,
   );
@@ -420,5 +420,154 @@ describe('서버가 QR 발급을 거절했을 때', () => {
     renderRoute();
     expect(screen.getByText('출석이 완료된 예약입니다.')).toBeInTheDocument();
     expect(mockUseOtp).not.toHaveBeenCalled();
+  });
+});
+
+// 예약 목록 없이 QR 을 바로 여는 /otp. 서버는 QR 로 학생을 확인하고, 찍힌 시각에 그 호실에서
+// 출석 가능한(시작 15분 전부터 종료 시각까지) 그 학생의 미출석 예약을 모두 출석 처리한다.
+describe('주소에 예약 번호 없이 출석 QR 을 열 때', () => {
+  const MIN = 60_000;
+  const booking = (reservationId, startMin, endMin, over = {}) => ({
+    reservationId,
+    roomName: '306',
+    partitionNumber: '1',
+    reservationStartTime: new Date(T0 + startMin * MIN).toISOString(),
+    reservationEndTime: new Date(T0 + endMin * MIN).toISOString(),
+    reservationState: 'NOT_VISITED',
+    ...over,
+  });
+  // 306호 연속 예약. 앞 예약은 10분 뒤에 끝나고 뒤 예약은 10분 뒤에 시작해서, 지금은 두 예약 모두 출석할 수 있다.
+  const ending = booking(11, -110, 10);
+  const next = booking(12, 10, 130);
+  const later = booking(13, 180, 240, { roomName: '428' });
+  const attended = booking(10, -230, -110, { reservationState: 'VISITED' });
+  const issued = code =>
+    queryState({ data: otpAt(T0, code), dataUpdatedAt: T0 });
+  const lastOtpTarget = () => mockUseOtp.mock.calls.at(-1)[0];
+
+  it('예약을 고르게 하지 않고 시작이 가장 이른 예약의 QR 을 열고, 함께 출석될 예약을 QR 위에 보여 준다', () => {
+    mockUseOtp.mockReturnValue(issued('otp-1'));
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ data: [later, next, attended, ending] }),
+    );
+    renderRoute('/otp');
+    expect(lastOtpTarget()).toBe(11);
+    expect(screen.getByTestId('qr')).toHaveTextContent('otp-1');
+    expect(screen.getByText('아래 예약이 함께 출석됩니다.')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText(/428호/)).toBeNull();
+    expect(screen.queryByText('다른 예약 선택')).toBeNull();
+    expect(screen.getByRole('link', { name: '내 예약 조회' })).toBeInTheDocument();
+  });
+
+  it('QR 이 가리키던 예약이 끝나면 다음 예약의 QR 로 바꾼다', () => {
+    mockUseOtp.mockReturnValue(issued('otp-1'));
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ data: [ending, next] }),
+    );
+    renderRoute('/otp');
+    expect(lastOtpTarget()).toBe(11);
+    advance(10 * MIN + 1000);
+    expect(lastOtpTarget()).toBe(12);
+    expect(screen.queryByText('아래 예약이 함께 출석됩니다.')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('출석 가능 시간이 열린 예약이 없으면 다음 예약의 QR 을 열고 언제부터 출석할 수 있는지 알린다', () => {
+    mockUseOtp.mockReturnValue(issued('otp-1'));
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ data: [later] }),
+    );
+    renderRoute('/otp');
+    expect(lastOtpTarget()).toBe(13);
+    expect(screen.getByText(/428호/)).toBeInTheDocument();
+    expect(
+      screen.getByText('시작 15분 전부터 출석할 수 있습니다.'),
+    ).toBeInTheDocument();
+  });
+
+  it('출석할 수 있는 예약의 호실이 다르면 QR 을 댄 호실의 예약만 출석된다고 알린다', () => {
+    mockUseOtp.mockReturnValue(issued('otp-1'));
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ data: [ending, { ...next, roomName: '428' }] }),
+    );
+    renderRoute('/otp');
+    expect(
+      screen.getByText('QR 을 댄 호실의 예약이 출석됩니다.'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('서버가 QR 발급을 거절하면 그 예약을 빼고 다음 예약의 QR 을 연다', async () => {
+    mockUseOtp.mockImplementation(reservationId =>
+      reservationId === 11
+        ? queryState({ isError: true, error: refusal('RESERVATION-005') })
+        : issued('otp-next'),
+    );
+    const refetch = vi.fn(() => Promise.resolve());
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ refetch, data: [ending, next] }),
+    );
+    renderRoute('/otp');
+    await act(async () => {});
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(lastOtpTarget()).toBe(12);
+    expect(screen.getByTestId('qr')).toHaveTextContent('otp-next');
+  });
+
+  it('거절된 예약이 출석으로 바뀌었고 남은 예약이 없으면 출석이 완료됐다고 알린다', async () => {
+    mockUseOtp.mockReturnValue(
+      queryState({ isError: true, error: refusal('RESERVATION-005') }),
+    );
+    let finishRefetch;
+    const refetch = vi.fn(
+      () =>
+        new Promise(resolve => {
+          finishRefetch = resolve;
+        }),
+    );
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ refetch, data: [ending] }),
+    );
+    renderRoute('/otp');
+    expect(
+      screen.getByText('예약 상태를 확인하는 중입니다.'),
+    ).toBeInTheDocument();
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({
+        refetch,
+        data: [{ ...ending, reservationState: 'VISITED' }],
+      }),
+    );
+    await act(async () => {
+      finishRefetch();
+    });
+    expect(screen.getByText('출석이 완료되었습니다.')).toBeInTheDocument();
+    expect(screen.queryByTestId('qr')).toBeNull();
+  });
+
+  it('열 수 있는 예약이 없으면 그렇게 알리고 내 예약 조회로 안내한다', () => {
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ data: [attended] }),
+    );
+    renderRoute('/otp');
+    expect(
+      screen.getByText('출석 QR을 열 수 있는 예약이 없습니다.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '내 예약 조회' })).toBeInTheDocument();
+    expect(mockUseOtp).not.toHaveBeenCalled();
+  });
+
+  it('내 예약 조회에서 고른 예약의 QR 이어도 지금 함께 출석될 예약을 보여 준다', () => {
+    mockUseOtp.mockReturnValue(issued('otp-1'));
+    mockUseUserReservation.mockReturnValue(
+      reservationQuery({ data: [ending, later] }),
+    );
+    renderRoute('/otp?reservationId=13');
+    expect(lastOtpTarget()).toBe(13);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(
+      screen.getByText('시작 15분 전부터 출석할 수 있습니다.'),
+    ).toBeInTheDocument();
   });
 });
