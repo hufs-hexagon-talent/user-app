@@ -3,9 +3,10 @@ import QRCode from 'qrcode.react';
 import { Button } from 'flowbite-react';
 import { RotateCw } from 'lucide-react';
 
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useUserReservation } from '../../api/reservation.api';
-import { formatReservationTime } from '../inquiry/reservationView';
+import BooEmptyState from '../../components/BooEmptyState';
+import ReservationSummary from '../../components/ReservationSummary';
 import { isQrRefused, useOtp } from '../../api/checkin.api';
 import { qrCandidates, qrRows, qrTarget } from './qrTarget';
 import {
@@ -205,7 +206,7 @@ const QrRows = ({ rows }) => {
   const open = rows.filter(row => row.open);
   const rooms = new Set(open.map(row => row.reservation.roomName));
   return (
-    <div className="mt-3 text-center">
+    <div className="mx-auto mt-4 w-full max-w-xs px-5 text-center">
       {open.length > 1 && (
         <p className="text-sm text-gray-700 break-keep">
           {rooms.size === 1
@@ -213,18 +214,13 @@ const QrRows = ({ rows }) => {
             : 'QR 을 댄 호실의 예약이 출석됩니다.'}
         </p>
       )}
-      <ul>
+      <ul className="mt-2 flex flex-col gap-2">
         {rows.map(({ reservation, open: isOpen }) => (
-          <li key={reservation.reservationId} className="mt-2 font-medium">
-            {reservation.roomName}호 · {reservation.partitionNumber}번 자리
-            <span className="mt-1 block text-sm font-normal">
-              {formatReservationTime(reservation)}
-            </span>
-            {!isOpen && (
-              <span className="block text-sm font-normal text-gray-600">
-                시작 15분 전부터 출석할 수 있습니다.
-              </span>
-            )}
+          <li key={reservation.reservationId}>
+            <ReservationSummary
+              reservation={reservation}
+              note={isOpen ? null : '시작 15분 전부터 출석할 수 있습니다.'}
+            />
           </li>
         ))}
       </ul>
@@ -273,11 +269,6 @@ export default function OtpPage() {
           rows={qrRows(candidates, target, now)}
           onRefused={onRefused}
         />
-        <Link
-          className="inline-block p-3 font-medium underline"
-          to={historyUrl(params)}>
-          내 예약 조회
-        </Link>
       </section>
     );
   const rows = query.data ?? [];
@@ -292,41 +283,42 @@ export default function OtpPage() {
               ?.reservationState === 'VISITED',
         )
       : requested?.reservationState === 'VISITED';
+  // 불러오는 중이거나 실패했으면 그 사실만 적는다. 그 밖에는 QR 을 열 예약이 없는 이유를 Boo 그림과 함께 알린다.
+  const pendingMessage = query.isPending
+    ? '예약을 불러오는 중입니다.'
+    : query.isError
+      ? '예약을 불러오지 못했습니다.'
+      : isChecking
+        ? '예약 상태를 확인하는 중입니다.'
+        : null;
+  const emptyTitle =
+    id !== null
+      ? attended
+        ? '출석이 완료된 예약이에요'
+        : '이 예약의 QR을 열 수 없어요'
+      : attended
+        ? '출석이 완료되었어요'
+        : '지금 출석할 예약이 없어요';
   return (
     <section className="mx-auto my-12 max-w-xl px-5">
-      <h1 className="text-2xl font-semibold">출석 QR</h1>
-      <p className="mt-2 text-gray-700">
-        {query.isPending
-          ? '예약을 불러오는 중입니다.'
-          : query.isError
-            ? '예약을 불러오지 못했습니다.'
-            : isChecking
-              ? '예약 상태를 확인하는 중입니다.'
-              : id !== null
-                ? attended
-                  ? '출석이 완료된 예약입니다.'
-                  : '이 예약의 QR을 열 수 없습니다.'
-                : attended
-                  ? '출석이 완료되었습니다.'
-                  : '출석 QR을 열 수 있는 예약이 없습니다.'}
-      </p>
-      {query.isError && (
-        <button className="p-3 underline" onClick={() => query.refetch()}>
-          다시 시도
-        </button>
+      <h1 className="text-center text-3xl">출석 QR</h1>
+      {pendingMessage ? (
+        <div className="mt-6 text-center">
+          <p className="text-gray-700">{pendingMessage}</p>
+          {query.isError && (
+            <button className="p-3 underline" onClick={() => query.refetch()}>
+              다시 시도
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="mt-6">
+          <BooEmptyState
+            illustration={attended ? 'checkinDone' : 'checkinEmpty'}
+            title={emptyTitle}
+          />
+        </div>
       )}
-      <Link
-        className="mt-4 block py-3 underline"
-        to={historyUrl(params)}>
-        내 예약 조회
-      </Link>
     </section>
   );
-}
-
-function historyUrl(params) {
-  const page = Number(params.get('page'));
-  return page > 1 && Number.isSafeInteger(page)
-    ? `/check?page=${page}`
-    : '/check';
 }

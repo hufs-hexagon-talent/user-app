@@ -355,7 +355,7 @@ describe('서버가 QR 발급을 거절했을 때', () => {
     expect(
       screen.getByText('예약 상태를 확인하는 중입니다.'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('이 예약의 QR을 열 수 없습니다.')).toBeNull();
+    expect(screen.queryByText('이 예약의 QR을 열 수 없어요')).toBeNull();
 
     mockUseUserReservation.mockReturnValue(
       reservationQuery({
@@ -366,7 +366,7 @@ describe('서버가 QR 발급을 거절했을 때', () => {
     await act(async () => {
       finishRefetch();
     });
-    expect(screen.getByText('출석이 완료된 예약입니다.')).toBeInTheDocument();
+    expect(screen.getByText('출석이 완료된 예약이에요')).toBeInTheDocument();
     expect(screen.queryByTestId('qr')).toBeNull();
     expect(screen.queryByText(/새 QR 을 받지 못했습니다/)).toBeNull();
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -386,7 +386,7 @@ describe('서버가 QR 발급을 거절했을 때', () => {
     renderRoute();
     await act(async () => {});
     expect(
-      screen.getByText('이 예약의 QR을 열 수 없습니다.'),
+      screen.getByText('이 예약의 QR을 열 수 없어요'),
     ).toBeInTheDocument();
     expect(screen.queryByText('QR 을 불러오지 못했습니다')).toBeNull();
     expect(screen.queryByText('예약 상태를 확인하는 중입니다')).toBeNull();
@@ -418,7 +418,7 @@ describe('서버가 QR 발급을 거절했을 때', () => {
       }),
     );
     renderRoute();
-    expect(screen.getByText('출석이 완료된 예약입니다.')).toBeInTheDocument();
+    expect(screen.getByText('출석이 완료된 예약이에요')).toBeInTheDocument();
     expect(mockUseOtp).not.toHaveBeenCalled();
   });
 });
@@ -455,9 +455,10 @@ describe('주소에 예약 번호 없이 출석 QR 을 열 때', () => {
     expect(screen.getByTestId('qr')).toHaveTextContent('otp-1');
     expect(screen.getByText('아래 예약이 함께 출석됩니다.')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.queryByText(/428호/)).toBeNull();
+    expect(screen.getAllByText('306-1')).toHaveLength(2);
+    expect(screen.queryByText('428-1')).toBeNull();
     expect(screen.queryByText('다른 예약 선택')).toBeNull();
-    expect(screen.getByRole('link', { name: '내 예약 조회' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '내 예약 조회' })).toBeNull();
   });
 
   it('QR 이 가리키던 예약이 끝나면 다음 예약의 QR 로 바꾼다', () => {
@@ -480,7 +481,7 @@ describe('주소에 예약 번호 없이 출석 QR 을 열 때', () => {
     );
     renderRoute('/otp');
     expect(lastOtpTarget()).toBe(13);
-    expect(screen.getByText(/428호/)).toBeInTheDocument();
+    expect(screen.getByText('428-1')).toBeInTheDocument();
     expect(
       screen.getByText('시작 15분 전부터 출석할 수 있습니다.'),
     ).toBeInTheDocument();
@@ -542,19 +543,17 @@ describe('주소에 예약 번호 없이 출석 QR 을 열 때', () => {
     await act(async () => {
       finishRefetch();
     });
-    expect(screen.getByText('출석이 완료되었습니다.')).toBeInTheDocument();
+    expect(screen.getByText('출석이 완료되었어요')).toBeInTheDocument();
     expect(screen.queryByTestId('qr')).toBeNull();
   });
 
-  it('열 수 있는 예약이 없으면 그렇게 알리고 내 예약 조회로 안내한다', () => {
+  it('열 수 있는 예약이 없으면 지금 출석할 예약이 없다고 알리고 내 예약 조회 링크는 두지 않는다', () => {
     mockUseUserReservation.mockReturnValue(
       reservationQuery({ data: [attended] }),
     );
     renderRoute('/otp');
-    expect(
-      screen.getByText('출석 QR을 열 수 있는 예약이 없습니다.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '내 예약 조회' })).toBeInTheDocument();
+    expect(screen.getByText('지금 출석할 예약이 없어요')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '내 예약 조회' })).toBeNull();
     expect(mockUseOtp).not.toHaveBeenCalled();
   });
 
