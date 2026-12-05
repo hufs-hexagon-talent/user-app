@@ -17,7 +17,6 @@ import {
   differenceInMinutes,
 } from 'date-fns';
 
-import Banner from './Banner';
 import { ko } from 'date-fns/locale';
 import { useSnackbar } from 'react-simple-snackbar';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -525,8 +524,6 @@ const RoomPage = () => {
             아래 예약 현황의 예약가능 시간을 선택하면 해당 세미나실을 예약하여
             사용할 수 있습니다.
           </div>
-          {/* 배너 */}
-          <Banner />
           {/* date-picker 부분 */}
           <div className="flex justify-center">
             <div id="datepicker-container">
