@@ -12,8 +12,10 @@ import '@studyroom/design/tokens.css';
 import './inquiry-form.css';
 
 import {
+  hasAttachmentSupport,
   useCreateInquiry,
   useMyInquiries,
+  useSaveInquiryAttachments,
   useUpdateInquiry,
 } from '../../api/inquiry.api';
 import { useUserReservation } from '../../api/reservation.api';
@@ -21,10 +23,22 @@ import { useInquiryRooms } from '../../api/room.api';
 import { useCustomSnackbars } from '../../components/snackbar/SnackBar';
 import InfoTip from '../../components/ui/InfoTip';
 
+import {
+  attachmentNotice,
+  countAttachmentFailures,
+  stoppedBySessionExpiry,
+  UPLOAD_FAILED_MESSAGE,
+} from './attachmentErrorMessage';
 import AttendanceProcess from './AttendanceProcess';
+import {
+  clearInquiryDraft,
+  loadInquiryDraft,
+  saveInquiryDraft,
+} from './inquiryDraft';
 import { inquiryErrorMessage } from './inquiryErrorMessage';
 import { CATEGORY_LABELS } from './inquiryLabels';
 import { occurredAtProblem, toDateTimeLocal, toInstant } from './occurredAt';
+import PhotoPicker from './PhotoPicker';
 import ReservationCard from './ReservationCard';
 import ReservationPicker from './ReservationPicker';
 import {
@@ -59,6 +73,10 @@ export const TIME_QUESTION = '언제 그랬나요?';
 // 출석 이의는 예약이 꼭 있어야 하고, 기타와 시설은 "예약과 관계없음" 도 답이다.
 export const RESERVATION_QUESTION = '어느 예약인가요?';
 export const RELATED_RESERVATION_QUESTION = '관련 예약이 있나요?';
+export const DRAFT_RESTORED_MESSAGE =
+  '작성하던 내용을 다시 불러왔습니다. 사진은 다시 골라 주세요.';
+export const uploadProgressMessage = ({ current, total }) =>
+  `사진 ${current}/${total} 올리는 중`;
 
 // 꺼진 보내기 버튼 옆에 적는 이유. 디자인 규칙이 꺼진 버튼 옆에 이유를 한 줄 적으라고 정한다.
 export const SUBMIT_REASONS = {
@@ -68,6 +86,7 @@ export const SUBMIT_REASONS = {
   timeProblem: '발생 시각을 고치면 보낼 수 있습니다.',
   related: '관련 예약을 고르면 보낼 수 있습니다.',
   content: '내용을 입력하면 보낼 수 있습니다.',
+  photos: '사진을 다 줄이면 보낼 수 있습니다.',
 };
 
 const parseCategory = value =>
@@ -110,6 +129,14 @@ const InquiryForm = ({ focusHeading }) => {
   const queryReservationId = isEditMode
     ? null
     : parseReservationId(searchParams.get('reservationId'));
+  // 접수 초안(사진을 줄이다 탭이 다시 열린 경우). 딥링크로 온 접수와 수정은 초안을 쓰지 않는다 —
+  // 링크가 고른 유형·예약이 먼저다. 첫 렌더에 한 번만 읽어 입력 초기값으로 쓴다.
+  const [initialDraft] = useState(() =>
+    isEditMode || queryCategory != null || queryReservationId != null
+      ? null
+      : loadInquiryDraft(),
+  );
+  const draftCategory = parseCategory(initialDraft?.category);
 
   const { data: inquiries, isPending: isListPending } = useMyInquiries();
   const {
@@ -124,10 +151,20 @@ const InquiryForm = ({ focusHeading }) => {
     useCreateInquiry();
   const { mutateAsync: updateInquiry, isPending: isUpdating } =
     useUpdateInquiry();
+  const { mutateAsync: saveAttachments, isPending: isSavingPhotos } =
+    useSaveInquiryAttachments();
   const { openSuccessSnackbar, openErrorSnackbar } = useCustomSnackbars();
   // isPending 은 다음 렌더에서야 true 가 되어 같은 tick 의 두 번째 클릭을 막지 못한다.
-  // 실제 차단은 동기 래치가 한다.
+  // 실제 차단은 동기 래치가 한다. 사진 업로드가 끝날 때까지 덮는다.
   const submittingRef = useRef(false);
+  // 사진을 올리는 동안 학생이 화면을 떠났는지. 떠났으면 이동하지 않고 실패만 스낵바로 알린다.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const inquiry = isEditMode
     ? inquiries?.find(item => String(item.inquiryId) === id)
@@ -139,12 +176,18 @@ const InquiryForm = ({ focusHeading }) => {
     (inquiry?.reservationId != null || inquiry?.reservationSummary != null);
 
   // 유형은 기본값이 없다 — 시설 고장을 신고하러 온 학생이 "관련 예약 필수" 를 먼저 만나면 안 된다.
-  const [category, setCategory] = useState(queryCategory);
-  const [content, setContent] = useState('');
+  const [category, setCategory] = useState(queryCategory ?? draftCategory);
+  const [content, setContent] = useState(
+    draftCategory ? initialDraft.content : '',
+  );
   // 목록에서 고른 예약 객체. id 만 두면 접힌 줄에 날짜와 호실을 그릴 수 없다.
   const [pickedReservation, setPickedReservation] = useState(null);
   // 기타와 시설에서 학생이 "예약과 관계없음" 을 골랐는지. 예약을 고르면 지운다.
-  const [noReservation, setNoReservation] = useState(false);
+  const [noReservation, setNoReservation] = useState(
+    draftCategory != null &&
+      draftCategory !== 'ATTENDANCE' &&
+      initialDraft.noReservation,
+  );
   // 접힌 예약 단계를 '변경' 으로 다시 펼친 상태. '닫기' 나 고르기로 접는다.
   const [isChangingReservation, setIsChangingReservation] = useState(false);
   const categoryRef = useRef(null);
@@ -155,15 +198,25 @@ const InquiryForm = ({ focusHeading }) => {
       moveToCategory.current = false;
     }
   }, [category]);
-  const [roomId, setRoomId] = useState(null);
+  const [roomId, setRoomId] = useState(
+    draftCategory === 'FACILITY' ? initialDraft.roomId : null,
+  );
   const [isChangingRoom, setIsChangingRoom] = useState(false);
   // datetime-local 값(로컬 벽시계). 빈 값 = 시간 모름.
-  const [occurredAt, setOccurredAt] = useState('');
+  const [occurredAt, setOccurredAt] = useState(
+    draftCategory === 'FACILITY' ? initialDraft.occurredAt : '',
+  );
   // 시간 단계에 답했는지. '다음' 이나 '시간 모름' 을 누르면 켠다. 답한 뒤 빈 값이면 시간 모름이다.
-  const [timeAnswered, setTimeAnswered] = useState(false);
+  const [timeAnswered, setTimeAnswered] = useState(
+    draftCategory === 'FACILITY' && initialDraft.timeAnswered,
+  );
   const [isChangingTime, setIsChangingTime] = useState(false);
   // 빈 칸으로 '다음' 을 눌렀는지. 입력하면 지운다.
   const [timeEmpty, setTimeEmpty] = useState(false);
+  // 새로 고른 사진(브라우저에서 줄인 JPEG)과 '수정하기' 때 지울 기존 사진 id.
+  const [photos, setPhotos] = useState([]);
+  const [removedAttachmentIds, setRemovedAttachmentIds] = useState([]);
+  const [uploadProgress, setUploadProgress] = useState(null);
   // 딥링크 상태: pending(목록 기다림) → found | missing | error. null 이면 딥링크 없음.
   const [deepLinkStatus, setDeepLinkStatus] = useState(
     queryReservationId != null ? 'pending' : null,
@@ -265,6 +318,35 @@ const InquiryForm = ({ focusHeading }) => {
     setTimeAnswered(false);
   };
 
+  // 기존 사진은 캐시의 문의에서 매번 읽는다. 초기화 effect 에 복사하면 다른 탭에서 지운 사진이 남는다.
+  const existingAttachments = Array.isArray(inquiry?.attachments)
+    ? inquiry.attachments
+    : [];
+  const removedIds = removedAttachmentIds.filter(attachmentId =>
+    existingAttachments.some(item => item.attachmentId === attachmentId),
+  );
+  // 사진 API 가 있는 서버인지. 수정은 대상 문의로, 접수는 목록의 첫 문의로 본다. 목록이 비었으면
+  // 판단할 수 없으니 그리고, 접수 응답에 필드가 없으면 업로드를 보내지 않는다(handleSubmit).
+  const attachmentsSupported = isEditMode
+    ? hasAttachmentSupport(inquiry)
+    : !Array.isArray(inquiries) ||
+      inquiries.length === 0 ||
+      hasAttachmentSupport(inquiries[0]);
+  // 판정이 거짓으로 바뀌면(목록이 늦게 와 옛 서버로 드러남, 포커스 재조회로 대상 문의의 필드가 빠짐) 사진
+  // 줄이 사라진다. 줄이던 사진이 '줄이는 중'으로 남으면 학생이 뺄 수도 없는데 제출이 잠기고, 판정이 다시
+  // 참이 되면 끝나지 않는 칸으로 돌아온다. 그래서 담은 사진과 지울 사진을 비운다.
+  useEffect(() => {
+    if (attachmentsSupported) return;
+    setPhotos(prev => (prev.length === 0 ? prev : []));
+    setRemovedAttachmentIds(prev => (prev.length === 0 ? prev : []));
+  }, [attachmentsSupported]);
+  const toggleRemoveAttachment = attachmentId =>
+    setRemovedAttachmentIds(prev =>
+      prev.includes(attachmentId)
+        ? prev.filter(item => item !== attachmentId)
+        : [...prev, attachmentId],
+    );
+
   const isFacility = category === 'FACILITY';
   const isEtc = category === 'ETC';
   const reservationRequired = category === 'ATTENDANCE';
@@ -306,21 +388,44 @@ const InquiryForm = ({ focusHeading }) => {
     blocked = 'related';
   }
   if (blocked == null && !contentValid) blocked = 'content';
+  // 단계 카드를 여닫는 판단(stepsDone)은 사진 판단을 넣기 전의 값으로 한다. 사진을 줄이는 동안 내용
+  // 카드가 닫히면 안 된다.
+  const stepBlocked = blocked;
+
+  const photosProcessing = photos.some(photo => photo.status === 'processing');
+  const photosChanged = photos.length > 0 || removedIds.length > 0;
+  // 수정에서 본문이 그대로면 PATCH 를 건너뛰고 사진만 보낸다. 발생 시각 30일 검사가 사흘 뒤 사진만
+  // 더하려는 학생을 막지 않게, 그때는 단계 검증을 요구하지 않는다. 서버도 사진 API 에서는 보지 않는다.
+  const bodyChanged =
+    isEditMode &&
+    inquiry != null &&
+    (category !== inquiry.category ||
+      content.trim() !== (inquiry.content ?? '').trim() ||
+      pickedReservation != null ||
+      roomId !== (inquiry.roomId ?? null) ||
+      occurredAt !== toDateTimeLocal(inquiry.occurredAt));
+  const photosOnly = isEditMode && !bodyChanged && photosChanged;
+  if (photosOnly) blocked = null;
+  if (photosProcessing) blocked = 'photos';
   const canSubmit = Boolean(category) && blocked == null;
 
   // 문의 내용 카드는 앞 단계를 마친 뒤에 연다. 같이 열어 두면 학생이 예약을 건너뛰고 내용부터
   // 쓴다. 수정 화면과 예약이 담긴 링크로 온 접수는 처음부터 연다. 한 번 내용을 쓰기 시작했으면
   // 유형을 바꾸거나 서버가 고른 예약·방을 거절해 앞 단계가 다시 비어도 닫지 않는다 — 쓰던 글이
   // 눈앞에서 사라지면 안 된다. 그때 제출은 canSubmit 이 막는다.
+  // 사진을 담았어도 닫지 않는다. 담은 사진이 눈앞에서 사라지면 안 된다.
   const stepsDone =
     Boolean(category) &&
-    (blocked == null || blocked === 'content' || blocked === 'timeProblem');
+    (stepBlocked == null ||
+      stepBlocked === 'content' ||
+      stepBlocked === 'timeProblem');
   const showWriting =
     Boolean(category) &&
     (isEditMode ||
       queryReservationId != null ||
       stepsDone ||
-      content.length > 0);
+      content.length > 0 ||
+      photos.length > 0);
   // 시설은 방, 시간, 관련 예약 순서다. 앞 단계에 답해야 다음 카드가 나온다.
   const showTime = isFacility && (roomDone || timeAnswered);
   const showReservation = Boolean(category) && (!isFacility || timeAnswered);
@@ -330,11 +435,54 @@ const InquiryForm = ({ focusHeading }) => {
     (!pickedReservation && !existingLink && !noReservation);
   const selectedId =
     pickedReservation?.reservationId ?? inquiry?.reservationId ?? null;
-  const isPending = isEditMode ? isUpdating : isCreating;
+  const isPending = (isEditMode ? isUpdating : isCreating) || isSavingPhotos;
 
   const locked = isPending || submitted;
   const remaining = CONTENT_MAX_LENGTH - content.length;
   const showReason = !locked && !canSubmit && Boolean(category);
+
+  const savePhotos = async args => {
+    try {
+      return await saveAttachments({
+        ...args,
+        onProgress: progress => {
+          if (mountedRef.current) setUploadProgress(progress);
+        },
+      });
+    } finally {
+      if (mountedRef.current) setUploadProgress(null);
+    }
+  };
+
+  // 사진 결과로 다음 화면을 정한다. 모두 성공하면 접수는 이 화면에서 '접수 완료' 로 바꾸고, 수정은
+  // 목록으로 간다. 하나라도 실패하면 상세에서 안내한다.
+  const finishPhotos = (result, mode, targetId) => {
+    // 세션 만료는 SessionExpiryWatcher 가 알리고 로그인 화면으로 보낸다.
+    if (stoppedBySessionExpiry(result)) return;
+    const failed = countAttachmentFailures(result) > 0;
+    if (!mountedRef.current) {
+      // 스낵바 제공자는 앱에 하나라 다른 화면에서도 보인다. 상세 안내 대신 한 번 띄운다.
+      if (failed) {
+        openErrorSnackbar(attachmentNotice({ mode, result }).title, 6000);
+      }
+      return;
+    }
+    if (failed) {
+      navigate(`/inquiry/${targetId}`, {
+        state: { attachmentNotice: attachmentNotice({ mode, result }) },
+      });
+      return;
+    }
+    if (mode === 'create') {
+      setSubmitted(true);
+      return;
+    }
+    openSuccessSnackbar(
+      mode === 'photos' ? '사진을 저장했습니다.' : '문의를 수정했습니다.',
+      3000,
+    );
+    navigate('/inquiry');
+  };
 
   const handleSubmit = async () => {
     if (submittingRef.current || locked) return;
@@ -353,15 +501,65 @@ const InquiryForm = ({ focusHeading }) => {
         roomId: isFacility ? roomId : null,
         occurredAt: isFacility ? toInstant(occurredAt) : null,
       };
+      // 고른 순서대로 한 장씩 올린다. 원래 파일명은 보내지 않는다(개인정보가 섞일 수 있다).
+      const uploads = photos
+        .filter(photo => photo.status === 'ready')
+        .map((photo, index) => ({
+          blob: photo.blob,
+          fileName: `photo-${index + 1}.jpg`,
+        }));
 
       if (isEditMode) {
-        await updateInquiry({ inquiryId: inquiry.inquiryId, ...payload });
-        openSuccessSnackbar('문의를 수정했습니다.', 3000);
-        navigate('/inquiry');
-      } else {
-        await createInquiry(payload);
-        setSubmitted(true);
+        // 본문 PATCH 가 INQUIRY-003 으로 실패하면 아래 catch 가 처리하고 사진 요청은 나가지 않는다.
+        if (!photosOnly) {
+          await updateInquiry({ inquiryId: inquiry.inquiryId, ...payload });
+        }
+        if (!photosChanged) {
+          openSuccessSnackbar('문의를 수정했습니다.', 3000);
+          navigate('/inquiry');
+          return;
+        }
+        const result = await savePhotos({
+          inquiryId: inquiry.inquiryId,
+          existingCount: existingAttachments.length,
+          deletes: removedIds,
+          uploads,
+        });
+        finishPhotos(
+          result,
+          photosOnly ? 'photos' : 'update',
+          inquiry.inquiryId,
+        );
+        return;
       }
+
+      const created = await createInquiry(payload);
+      // 문의는 이미 생겼다. 업로드 중에 탭이 죽어 초안이 되살아나면 같은 문의를 다시 접수하게 된다.
+      clearInquiryDraft();
+      if (uploads.length === 0) {
+        setSubmitted(true);
+        return;
+      }
+      const createdId = created?.data?.inquiryId;
+      if (createdId == null) {
+        openErrorSnackbar(UPLOAD_FAILED_MESSAGE, 3000);
+        setSubmitted(true);
+        return;
+      }
+      if (!hasAttachmentSupport(created?.data)) {
+        navigate(`/inquiry/${createdId}`, {
+          state: {
+            attachmentNotice: attachmentNotice({ mode: 'unavailable' }),
+          },
+        });
+        return;
+      }
+      const result = await savePhotos({
+        inquiryId: createdId,
+        existingCount: 0,
+        uploads,
+      });
+      finishPhotos(result, 'create', createdId);
     } catch (error) {
       const code = error?.response?.data?.code;
       const normalizedCode = typeof code === 'string' ? code.trim() : null;
@@ -821,7 +1019,37 @@ const InquiryForm = ({ focusHeading }) => {
         aria-describedby={submitted ? undefined : 'content-count'}
         onChange={e => setContent(e.target.value)}
       />
+      {attachmentsSupported && (
+        <PhotoPicker
+          photos={photos}
+          onPhotosChange={setPhotos}
+          existingAttachments={existingAttachments}
+          removedIds={removedIds}
+          onToggleRemove={toggleRemoveAttachment}
+          inquiryId={inquiry?.inquiryId ?? null}
+          disabled={locked}
+          readOnly={submitted}
+          onBeforeProcess={
+            isEditMode
+              ? undefined
+              : () =>
+                  saveInquiryDraft({
+                    category,
+                    content,
+                    roomId,
+                    occurredAt,
+                    timeAnswered,
+                    noReservation,
+                  })
+          }
+        />
+      )}
       <div className="editor-actions">
+        {uploadProgress && (
+          <p role="status" aria-live="polite" className="submit-reason">
+            {uploadProgressMessage(uploadProgress)}
+          </p>
+        )}
         {showReason && (
           <p id="submit-reason" className="submit-reason">
             {SUBMIT_REASONS[blocked]}
@@ -897,6 +1125,11 @@ const InquiryForm = ({ focusHeading }) => {
           </label>
         )}
       </div>
+      {initialDraft && draftCategory && (
+        <p role="status" aria-live="polite" className="draft-notice">
+          {DRAFT_RESTORED_MESSAGE}
+        </p>
+      )}
       <div className="inquiry-steps">
         {!category && categoryPanel}
         {isFacility && roomPanel}

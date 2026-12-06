@@ -63,6 +63,17 @@
   display: grid;
   gap: 12px;
 }
+/* 사진을 줄이다 탭이 다시 열려 입력을 되살렸을 때의 한 줄 안내 */
+.draft-notice {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--sr-color-surface-subtle);
+  border-radius: var(--sr-radius-control);
+  color: var(--sr-color-text-body);
+  font-size: 14px;
+  line-height: 20px;
+  word-break: keep-all;
+}
 .inquiry-panel {
   min-width: 0;
   margin: 0;
@@ -499,6 +510,145 @@ fieldset:disabled .choice-row {
 .inquiry-writing textarea::placeholder {
   color: #66717d;
 }
+
+/* 사진 줄. 미리 보기와 더하기 칸은 72px 이다. 빼기 버튼은 보이는 원 24px 을 미리 보기 오른쪽 위
+   모서리에 8px 걸친다. 누르는 면은 44px 이고 오른쪽으로는 칸 사이 간격(12px)까지만 나간다. 더 나가면
+   옆 칸(더하기 칸)의 왼쪽 위를 눌렀을 때 방금 담은 사진이 빠진다. 그래서 원은 누르는 면의 오른쪽에 붙인다. */
+.photos {
+  margin: 12px calc(var(--panel-pad) * -1) 0;
+  padding: 16px var(--panel-pad) 0;
+  border-top: 1px solid var(--sr-color-border-subtle);
+}
+.photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.photo-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+.photo-thumb-frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--sr-radius-control);
+  background: var(--sr-color-surface-subtle);
+  border: 1px solid var(--sr-color-border-default);
+}
+.photo-thumb-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-thumb[data-removed] img {
+  opacity: 0.4;
+}
+.photo-thumb-note {
+  padding: 0 4px;
+  color: var(--sr-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.photo-thumb-band {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 2px 0;
+  background: var(--sr-color-surface-inverse);
+  color: var(--sr-color-inverse-text-primary);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.photo-thumb-button {
+  position: absolute;
+  top: -18px;
+  right: -12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 4px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.photo-thumb-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--sr-color-surface-card);
+  background: var(--sr-color-surface-inverse);
+  color: var(--sr-color-inverse-text-primary);
+}
+.photo-thumb-button:disabled .photo-thumb-dot {
+  background: var(--sr-color-text-disabled);
+}
+.photo-thumb-button:focus-visible {
+  outline: none;
+}
+.photo-thumb-button:focus-visible .photo-thumb-dot {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+.photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--sr-radius-control);
+  border: 1px solid var(--sr-color-border-control);
+  background: var(--sr-color-surface-card);
+}
+.photo-add-plus {
+  color: var(--sr-color-text-body);
+  font-size: 22px;
+  font-weight: 300;
+  line-height: 22px;
+}
+.photo-add-count {
+  color: var(--sr-color-text-tertiary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.photo-add:disabled {
+  border-color: var(--sr-color-border-default);
+  cursor: default;
+}
+.photo-add:disabled .photo-add-plus,
+.photo-add:disabled .photo-add-count {
+  color: var(--sr-color-text-disabled);
+}
+.photo-add:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+.photo-note {
+  margin-top: 8px;
+  color: var(--sr-color-text-tertiary);
+  font-size: 13px;
+  line-height: 18px;
+  word-break: keep-all;
+}
+.photo-note.is-warning {
+  color: var(--sr-color-status-warning);
+}
+.photo-note.is-error {
+  color: var(--sr-color-status-danger);
+}
 .editor-actions {
   display: flex;
   align-items: center;
@@ -593,6 +743,10 @@ fieldset:disabled .choice-row {
   }
   .category-switch select:enabled:hover {
     background: var(--sr-color-surface-subtle);
+  }
+  .photo-add:enabled:hover {
+    background: var(--sr-color-surface-subtle);
+    border-color: var(--sr-color-border-strong);
   }
 }
 @media (max-width: 719.95px) {
