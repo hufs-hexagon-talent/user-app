@@ -3,7 +3,6 @@ import QRCode from 'qrcode.react';
 import { Button } from 'flowbite-react';
 import { RotateCw } from 'lucide-react';
 
-import { useSearchParams } from 'react-router-dom';
 import { useUserReservation } from '../../api/reservation.api';
 import BooEmptyState from '../../components/BooEmptyState';
 import ReservationSummary from '../../components/ReservationSummary';
@@ -239,8 +238,6 @@ const useNow = () => {
 };
 
 export default function OtpPage() {
-  const [params] = useSearchParams();
-  const id = params.get('reservationId');
   const query = useUserReservation();
   const { refetch: refetchReservations } = query;
   const now = useNow();
@@ -250,9 +247,9 @@ export default function OtpPage() {
   const [refused, setRefused] = useState([]);
   const [checking, setChecking] = useState(0);
   const candidates = qrCandidates(query.data, refused, now);
-  // 주소에 예약 번호가 없으면 예약을 고르게 하지 않고 시작이 가장 이른 예약의 QR 을 바로 연다.
-  // 그 예약이 끝나면 다음 예약으로 바뀐다. 주소에 예약 번호가 있으면(내 예약 조회의 출석 QR) 그 예약이다.
-  const target = qrTarget(candidates, id);
+  // 예약을 고르게 하지 않고 시작이 가장 이른 예약의 QR 을 바로 연다. 그 예약이 끝나면 다음 예약으로
+  // 바뀐다. 예전 내 예약 조회 링크처럼 주소에 예약 번호가 붙어 와도 쓰지 않는다.
+  const target = qrTarget(candidates);
   const targetId = target ? String(target.reservationId) : null;
   const onRefused = useCallback(() => {
     if (targetId === null) return;
@@ -272,17 +269,12 @@ export default function OtpPage() {
       </section>
     );
   const rows = query.data ?? [];
-  const requested = rows.find(row => String(row.reservationId) === id);
-  const isChecking =
-    checking > 0 && (id === null ? refused.length > 0 : refused.includes(id));
-  const attended =
-    id === null
-      ? refused.some(
-          refusedId =>
-            rows.find(row => String(row.reservationId) === refusedId)
-              ?.reservationState === 'VISITED',
-        )
-      : requested?.reservationState === 'VISITED';
+  const isChecking = checking > 0 && refused.length > 0;
+  const attended = refused.some(
+    refusedId =>
+      rows.find(row => String(row.reservationId) === refusedId)
+        ?.reservationState === 'VISITED',
+  );
   // 불러오는 중이거나 실패했으면 그 사실만 적는다. 그 밖에는 QR 을 열 예약이 없는 이유를 Boo 그림과 함께 알린다.
   const pendingMessage = query.isPending
     ? '예약을 불러오는 중입니다.'
@@ -291,14 +283,9 @@ export default function OtpPage() {
       : isChecking
         ? '예약 상태를 확인하는 중입니다.'
         : null;
-  const emptyTitle =
-    id !== null
-      ? attended
-        ? '출석이 완료된 예약이에요'
-        : '이 예약의 QR을 열 수 없어요'
-      : attended
-        ? '출석이 완료되었어요'
-        : '지금 출석할 예약이 없어요';
+  const emptyTitle = attended
+    ? '출석이 완료되었어요'
+    : '지금 출석할 예약이 없어요';
   return (
     <section className="mx-auto my-12 max-w-xl px-5">
       <h1 className="text-center text-3xl">출석 QR</h1>
