@@ -24,7 +24,7 @@ import { inquiryErrorMessage } from './inquiryErrorMessage';
 import { CATEGORY_LABELS } from './inquiryLabels';
 import { occurredAtProblem, toDateTimeLocal, toInstant } from './occurredAt';
 import ReservationCallout from './ReservationCallout';
-import ReservationPickerModal from './ReservationPickerModal';
+import ReservationPicker from './ReservationPicker';
 import { formatInquiryRoom, inquiryBookingSummary } from './reservationView';
 
 const CONTENT_MAX_LENGTH = 1000;
@@ -43,13 +43,14 @@ export const DEEP_LINK_MISSING_MESSAGE =
 export const DEEP_LINK_ERROR_MESSAGE = '예약을 불러오지 못했습니다.';
 export const EDIT_LOADING_MESSAGE = '문의를 불러오는 중입니다.';
 export const OCCURRED_AT_HINT = '시간을 모르면 비워 두세요.';
+export const NO_RESERVATION_LABEL = '예약과 관계없음';
 
 // Tailwind 는 소스를 정적으로 스캔한다 — 클래스 문자열은 조립하지 않고 완결된 리터럴로 둔다.
 const fieldClass =
   'w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
 const outlineButtonClass =
   'min-h-[44px] rounded-md border border-[#002D56] bg-white px-4 py-2 text-sm font-semibold text-[#002D56] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
-// 글자만 있는 보조 버튼이라 높이가 ~20px 이었다. 모달 카드와 같은 44px 탭 영역을 준다.
+// 글자만 있는 보조 버튼이라 높이가 ~20px 이었다. 예약 카드와 같은 44px 탭 영역을 준다.
 const linkButtonClass =
   'inline-flex min-h-[44px] items-center px-2 text-sm text-[#002D56] hover:underline focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]';
 // 방 세그먼트. radio 는 sr-only 라 포커스 링은 label 에 그린다. 선택은 테두리 외에 체크 아이콘으로도
@@ -119,9 +120,12 @@ const InquiryForm = ({ focusHeading }) => {
   const [category, setCategory] = useState(queryCategory);
   const [content, setContent] = useState('');
   const [contentWasBlurred, setContentWasBlurred] = useState(false);
-  // 모달에서 고른 예약 객체. id 만 두면 폼 안에 카드를 그릴 수 없다.
+  // 목록에서 고른 예약 객체. id 만 두면 폼 안에 카드를 그릴 수 없다.
   const [pickedReservation, setPickedReservation] = useState(null);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  // 기타 문의에서 학생이 "예약과 관계없음" 을 눌렀는지. 예약을 고르거나 유형을 바꾸면 지운다.
+  const [noReservation, setNoReservation] = useState(false);
+  // 고른 예약·연결된 예약·"관계없음"·시설의 접힌 줄에서 목록을 다시 펼친 상태. 취소하면 접는다.
+  const [isChangingReservation, setIsChangingReservation] = useState(false);
   const categoryRef = useRef(null);
   const moveToCategory = useRef(false);
   useEffect(() => {
@@ -145,12 +149,14 @@ const InquiryForm = ({ focusHeading }) => {
     refetch: refetchRooms,
   } = useInquiryRooms({ enabled: category === 'FACILITY' });
 
-  // 선택과 해제로 트리거가 교체되면 현재 예약 버튼으로 포커스를 옮긴다.
+  // 선택과 해제로 트리거가 교체되면 현재 예약 버튼으로 포커스를 옮긴다. 그 버튼이 없는
+  // 상태(목록이 펼쳐져 있거나 확인 중 문구만 있을 때)면 "관련 예약" 영역으로 옮긴다.
   const primaryButtonRef = useRef(null);
+  const reservationAreaRef = useRef(null);
   const [focusPrimary, setFocusPrimary] = useState(false);
   useEffect(() => {
     if (!focusPrimary) return;
-    primaryButtonRef.current?.focus();
+    (primaryButtonRef.current ?? reservationAreaRef.current)?.focus();
     setFocusPrimary(false);
   }, [focusPrimary]);
   // 방 목록의 "다시 시도" 도 누르는 순간 안내 상자가 로딩 문구로 바뀌며 자기 자신을 지운다.
@@ -167,6 +173,12 @@ const InquiryForm = ({ focusHeading }) => {
     setCategory(inquiry.category);
     setContent(inquiry.content ?? '');
     setPickedReservation(null);
+    // 예약 없이 접수한 기타 문의는 "관계없음" 으로 연다. 목록을 다시 펼쳐 보이지 않는다.
+    setNoReservation(
+      inquiry.category === 'ETC' &&
+        inquiry.reservationId == null &&
+        inquiry.reservationSummary == null,
+    );
     setRoomId(inquiry.roomId ?? null);
     setOccurredAt(toDateTimeLocal(inquiry.occurredAt));
   }, [inquiry]);
@@ -178,7 +190,7 @@ const InquiryForm = ({ focusHeading }) => {
   }, [isEditMode, isListPending, inquiry, navigate]);
 
   // 딥링크: 목록이 로드된 뒤 한 번만 적용한다. isPending 이 최우선 — 로딩 중 find 실패를
-  // "찾을 수 없음" 으로 보이면 주 흐름 전원이 오류 문구를 한 번 본다. 못 찾으면 피커를 열지 않는다.
+  // "찾을 수 없음" 으로 보이면 주 흐름 전원이 오류 문구를 한 번 본다. 못 찾으면 목록을 펼쳐 학생이 고르게 한다.
   useEffect(() => {
     if (deepLinkStatus !== 'pending' || isReservationsPending) return;
     const found = Array.isArray(reservations)
@@ -202,6 +214,9 @@ const InquiryForm = ({ focusHeading }) => {
 
   const changeCategory = next => {
     setCategory(next);
+    // "관계없음" 은 기타에서만 고를 수 있으므로 유형을 바꾸면 지운다. 펼쳐 둔 목록도 접는다.
+    setNoReservation(false);
+    setIsChangingReservation(false);
     // 예약 영역은 시설에서도 보이므로 고른 예약은 남긴다. 방·발생 시각은 시설 밖에서 숨으므로
     // 제출되지 않게 비운다(서버도 정리하지만 이중 방어).
     if (next === 'FACILITY') return;
@@ -211,11 +226,12 @@ const InquiryForm = ({ focusHeading }) => {
 
   const linkedLabel = existingLink ? inquiryBookingSummary(inquiry) : null;
   const isFacility = category === 'FACILITY';
+  const isEtc = category === 'ETC';
   const reservationRequired = category === 'ATTENDANCE';
   const hasReservation = pickedReservation != null || existingLink;
   const contentValid = content.trim().length > 0;
   const occurredProblem = isFacility ? occurredAtProblem(occurredAt) : null;
-  // 분기 순서가 중요하다: 목록이 손에 있으면 재조회가 실패해도 세그먼트를 그린다(피커·문의 내역
+  // 분기 순서가 중요하다: 목록이 손에 있으면 재조회가 실패해도 세그먼트를 그린다(예약 목록·문의 내역
   // 목록과 같은 순서). react-query v5 는 재조회 실패 시 data 를 유지한 채 isError 만 켜는데,
   // 그때 안내 상자까지 같이 뜨면 세그먼트가 눈앞에 있는데도 방 없이 제출이 열린다.
   const roomsReady = Array.isArray(rooms) && rooms.length > 0;
@@ -231,6 +247,29 @@ const InquiryForm = ({ focusHeading }) => {
       !occurredProblem;
   else if (category === 'ETC') fieldsValid = true;
   const canSubmit = Boolean(category) && contentValid && fieldsValid;
+
+  // 문의 내용 입력칸은 앞 단계를 마친 뒤에 연다. 같이 열어 두면 학생이 예약을 건너뛰고 내용부터
+  // 쓴다. 출석 이의는 예약, 시설은 방(목록을 못 받으면 내용에 방 번호를 적으라고 안내하므로 그때도
+  // 연다), 기타는 예약이나 "관계없음" 이 앞 단계다. 발생 시각은 선택 항목이라 조건에 넣지 않는다.
+  // 수정 화면과 예약이 담긴 링크로 온 접수는 처음부터 연다. 한 번 내용을 쓰기 시작했으면 유형을
+  // 바꾸거나 서버가 고른 예약·방을 거절해 앞 단계가 다시 비어도 입력칸을 닫지 않는다 — 쓰던 글이
+  // 눈앞에서 사라지면 안 된다. 그때 제출은 canSubmit 이 막는다.
+  let stepDone = false;
+  if (category === 'ATTENDANCE') stepDone = hasReservation;
+  else if (isFacility)
+    stepDone = !isRoomsPending && (roomId != null || roomsUnavailable);
+  else if (isEtc) stepDone = hasReservation || noReservation;
+  const showWriting =
+    Boolean(category) &&
+    (isEditMode ||
+      queryReservationId != null ||
+      stepDone ||
+      content.length > 0);
+  // 목록을 바로 펼치는 경우: 학생이 다시 고르려고 펼쳤거나, 출석 이의·기타에서 아직 아무것도
+  // 정하지 않았을 때. 시설은 예약이 선택이라 접힌 줄로 시작한다.
+  const listOpen =
+    isChangingReservation ||
+    (!pickedReservation && !existingLink && !noReservation && !isFacility);
   const selectedId =
     pickedReservation?.reservationId ?? inquiry?.reservationId ?? null;
   const isPending = isEditMode ? isUpdating : isCreating;
@@ -288,11 +327,33 @@ const InquiryForm = ({ focusHeading }) => {
     }
   };
 
-  const openPicker = () => setIsPickerOpen(true);
+  const openPicker = () => setIsChangingReservation(true);
+  const cancelChange = () => {
+    setIsChangingReservation(false);
+    setFocusPrimary(true);
+  };
+  const pickReservation = reservation => {
+    setPickedReservation(reservation);
+    setNoReservation(false);
+    setIsChangingReservation(false);
+    // 한 번 고르면 딥링크 안내는 역할을 다했다. 남겨 두면 나중에 선택을 해제했을 때
+    // "아래에서 골라 주세요" 가 되살아난다.
+    setDeepLinkStatus(null);
+    setFocusPrimary(true);
+  };
+  const chooseNoReservation = () => {
+    setPickedReservation(null);
+    setNoReservation(true);
+    setIsChangingReservation(false);
+    setDeepLinkStatus(null);
+    setFocusPrimary(true);
+  };
 
   // 보조 버튼은 자기 자신을 지우므로 누른 뒤 포커스를 주 버튼으로 옮긴다.
+  // 기타에서 연결을 해제하면 "관계없음" 으로 둔다 — 쓰던 내용 입력칸이 닫히지 않게 한다.
   const clearPicked = () => {
     setPickedReservation(null);
+    if (isEtc && !existingLink) setNoReservation(true);
     setFocusPrimary(true);
   };
 
@@ -312,19 +373,36 @@ const InquiryForm = ({ focusHeading }) => {
     );
   }
 
+  // 딥링크로 고를 예약을 확인하는 중이거나 확인에 실패했으면 목록 대신 그 문구만 보인다
+  // (목록도 같은 조회를 기다리거나 같은 실패를 보이므로 두 번 적지 않는다).
+  const deepLinkBlocksList =
+    deepLinkStatus === 'pending' || deepLinkStatus === 'error';
+
   const reservationArea = (
     <div
-      className="reservation-picker-empty"
+      ref={reservationAreaRef}
+      tabIndex={-1}
+      className="reservation-picker-empty rounded-md focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002D56]"
       role="group"
       aria-label="관련 예약">
-      <p className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-900">
-        관련 예약
-        <span
-          id="reservation-requirement"
-          className="text-xs font-normal text-gray-500">
-          {reservationRequired ? '필수' : '선택'}
-        </span>
-      </p>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-medium text-gray-900">
+          관련 예약
+          <span
+            id="reservation-requirement"
+            className="text-xs font-normal text-gray-500">
+            {reservationRequired ? '필수' : '선택'}
+          </span>
+        </h2>
+        {isChangingReservation && (
+          <button
+            type="button"
+            onClick={cancelChange}
+            className={linkButtonClass}>
+            취소
+          </button>
+        )}
+      </div>
       {deepLinkStatus === 'pending' && (
         <p className="mb-2 text-sm text-gray-500">
           {DEEP_LINK_PENDING_MESSAGE}
@@ -347,7 +425,7 @@ const InquiryForm = ({ focusHeading }) => {
           <button
             type="button"
             onClick={() => {
-              // 이 버튼은 누르는 순간 "확인 중" 문구로 바뀌어 사라진다. 포커스는 주 버튼으로.
+              // 이 버튼은 누르는 순간 "확인 중" 문구로 바뀌어 사라진다. 포커스는 예약 영역으로.
               setDeepLinkStatus('pending');
               refetchReservations();
               setFocusPrimary(true);
@@ -363,14 +441,49 @@ const InquiryForm = ({ focusHeading }) => {
           <p>{LINKED_RESERVATION_HINT}</p>
         </div>
       )}
-      <button
-        type="button"
-        ref={primaryButtonRef}
-        aria-describedby="reservation-requirement"
-        onClick={openPicker}
-        className={outlineButtonClass}>
-        {existingLink ? '다른 예약으로 변경' : '예약 선택'}
-      </button>
+      {listOpen ? (
+        !deepLinkBlocksList && (
+          <>
+            <ReservationPicker
+              onPick={pickReservation}
+              selectedId={selectedId}
+              category={category}
+              reservations={reservations}
+              isPending={isReservationsPending}
+              isError={isReservationsError}
+              isFetching={isReservationsFetching}
+              isPaused={isReservationsPaused}
+              refetch={refetchReservations}
+              focusFirstCard={isChangingReservation}
+            />
+            {/* 기타 문의만 예약 없이 넘어갈 수 있다. 목록 아래에 두어 먼저 예약을 보게 한다.
+                수정 화면의 기존 연결은 서버가 끊지 못하므로 이 버튼을 두지 않는다. 이미
+                "관계없음" 인 상태에서 목록을 펼쳤으면 "취소" 가 같은 일을 하므로 두지 않는다. */}
+            {isEtc && !existingLink && !noReservation && (
+              <button
+                type="button"
+                onClick={chooseNoReservation}
+                className={`${outlineButtonClass} mt-3 w-full`}>
+                {NO_RESERVATION_LABEL}
+              </button>
+            )}
+          </>
+        )
+      ) : (
+        <>
+          {noReservation && (
+            <p className="mb-2 text-sm text-gray-800">{NO_RESERVATION_LABEL}</p>
+          )}
+          <button
+            type="button"
+            ref={primaryButtonRef}
+            aria-describedby="reservation-requirement"
+            onClick={openPicker}
+            className={outlineButtonClass}>
+            {existingLink ? '다른 예약으로 변경' : '예약 선택'}
+          </button>
+        </>
+      )}
     </div>
   );
 
@@ -519,7 +632,7 @@ const InquiryForm = ({ focusHeading }) => {
         )}
 
         {category &&
-          (pickedReservation ? (
+          (pickedReservation && !isChangingReservation ? (
             <div className="reservation-sheet">
               <ReservationCallout
                 reservation={pickedReservation}
@@ -557,7 +670,7 @@ const InquiryForm = ({ focusHeading }) => {
               <fieldset className="selection-fields" disabled={locked}>
                 {reservationArea}
               </fieldset>
-              {existingLink && (
+              {existingLink && !isChangingReservation && (
                 <AttendanceProcess
                   key={category + ':' + selectedId}
                   reservationId={selectedId}
@@ -566,7 +679,7 @@ const InquiryForm = ({ focusHeading }) => {
               )}
             </>
           ))}
-        {category && (
+        {showWriting && (
           <section className="inquiry-writing" aria-labelledby="writing-title">
             <div className="writing-heading">
               <h2 id="writing-title">
@@ -657,26 +770,6 @@ const InquiryForm = ({ focusHeading }) => {
           </section>
         )}
       </div>
-
-      <ReservationPickerModal
-        show={isPickerOpen}
-        onClose={() => setIsPickerOpen(false)}
-        onPick={reservation => {
-          setPickedReservation(reservation);
-          // 한 번 고르면 딥링크 안내는 역할을 다했다. 남겨 두면 나중에 선택을 해제했을 때
-          // "아래에서 골라 주세요" 가 되살아난다.
-          setDeepLinkStatus(null);
-          setFocusPrimary(true);
-        }}
-        selectedId={selectedId}
-        category={category}
-        reservations={reservations}
-        isPending={isReservationsPending}
-        isError={isReservationsError}
-        isFetching={isReservationsFetching}
-        isPaused={isReservationsPaused}
-        refetch={refetchReservations}
-      />
     </div>
   );
 };

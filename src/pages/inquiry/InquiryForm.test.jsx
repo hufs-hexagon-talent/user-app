@@ -66,11 +66,13 @@ import InquiryForm, {
   DEEP_LINK_PENDING_MESSAGE,
   EDIT_LOADING_MESSAGE,
   LINKED_RESERVATION_HINT,
+  NO_RESERVATION_LABEL,
   OCCURRED_AT_HINT,
   ROOMS_LOADING_MESSAGE,
   ROOMS_UNAVAILABLE_MESSAGE,
 } from './InquiryForm';
 import { FUTURE_MESSAGE, TOO_OLD_MESSAGE } from './occurredAt';
+import { PICKER_LOADING_MESSAGE } from './ReservationPicker';
 vi.mock('../../api/inquiry.api', () => ({
   useAttendanceProcess: () => ({ isPending: true }),
   useMyInquiries: vi.fn(),
@@ -162,30 +164,44 @@ const submit = () => {
   expect(button).toBeEnabled();
   fireEvent.click(button);
 };
-const openPicker = () =>
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: '예약 선택',
-    }),
-  );
+// 출석 이의·기타는 유형을 고르면 예약 목록이 폼 안에 바로 펼쳐진다. 접힌 줄(시설, 고른 뒤,
+// "관계없음" 뒤)에서는 "예약 선택" 이나 "예약 변경" 을 눌러야 펼쳐진다.
+const openPicker = () => {
+  const toggle = screen.queryByRole('button', {
+    name: /^(예약 선택|예약 변경|다른 예약으로 변경)$/,
+  });
+  if (toggle) fireEvent.click(toggle);
+};
 const pickCard = name =>
   fireEvent.click(
-    within(screen.getByRole('dialog')).getByRole('button', {
-      name,
-    }),
+    within(screen.getByRole('group', { name: '관련 예약' })).getByRole(
+      'button',
+      {
+        name,
+      },
+    ),
   );
 const closePicker = () =>
-  fireEvent.keyDown(document, {
-    key: 'Escape',
-    code: 'Escape',
-  });
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
 // 카드(접근 이름이 있는 버튼)만 고른다.
-const pickedCardInDialog = () =>
-  within(screen.getByRole('dialog'))
+const pickedCardInList = () =>
+  within(screen.getByRole('group', { name: '관련 예약' }))
     .getAllByRole('button', {
       pressed: true,
     })
     .filter(button => button.hasAttribute('aria-label'));
+const reservationArea = () => screen.getByRole('group', { name: '관련 예약' });
+const cardsInList = () =>
+  within(reservationArea())
+    .getAllByRole('button')
+    .filter(
+      button =>
+        button.hasAttribute('aria-pressed') &&
+        button.hasAttribute('aria-label'),
+    );
+const skipReservation = () =>
+  fireEvent.click(screen.getByRole('button', { name: NO_RESERVATION_LABEL }));
+const writingBox = () => screen.queryByRole('textbox', { name: '문의 내용' });
 const pickRoom = name =>
   fireEvent.click(
     screen.getByRole('radio', {
@@ -304,32 +320,37 @@ describe('InquiryForm 유형 선택', () => {
       expect(screen.queryByText(DEEP_LINK_PENDING_MESSAGE)).toBeNull();
       expect(screen.queryByText(DEEP_LINK_MISSING_MESSAGE)).toBeNull();
       expect(
-        screen.getByRole('button', {
-          name: '예약 선택',
-        }),
+        within(screen.getByRole('group', { name: '관련 예약' })).getByRole(
+          'button',
+          { name: CARD_A },
+        ),
       ).toBeInTheDocument();
+      expect(writingBox()).toBeNull();
       unmount();
     });
   });
 
-  // 폼이 isFetching 을 내리지 않으면 모달의 다시 시도가 진행 중을 표시하지 못한다.
-  it('재조회 중에 연 예약 선택 모달의 다시 시도는 잠겨 있다', () => {
+  // 폼이 isFetching 을 내리지 않으면 목록의 다시 시도가 진행 중을 표시하지 못한다.
+  it('재조회 중이면 예약 목록의 다시 시도는 잠겨 있다', () => {
     mockSearchParamsValue = new URLSearchParams('category=ATTENDANCE');
     mockReservations({
       isError: true,
       isFetching: true,
     });
     render(<InquiryForm />);
-    openPicker();
     expect(
-      within(screen.getByRole('dialog')).getByRole('button', {
-        name: '다시 불러오는 중',
-      }),
+      within(screen.getByRole('group', { name: '관련 예약' })).getByRole(
+        'button',
+        {
+          name: '다시 불러오는 중',
+        },
+      ),
     ).toBeDisabled();
   });
   it('유형을 바꿔도 같은 작성란과 초안을 유지한다', () => {
     render(<InquiryForm />);
     chooseCategory('기타');
+    skipReservation();
     expect(screen.getByRole('textbox', { name: '문의 내용' })).toHaveAttribute(
       'placeholder',
       '문의할 내용을 입력해 주세요.',
@@ -347,6 +368,7 @@ describe('InquiryForm 유형 선택', () => {
   it('문의 내용은 1000자 제한과 함께 글자 수를 보여준다', () => {
     render(<InquiryForm />);
     chooseCategory('기타');
+    skipReservation();
     const textarea = screen.getByRole('textbox', { name: '문의 내용' });
     expect(textarea.maxLength).toBe(1000);
     expect(screen.getByText('1,000자 남음')).toBeInTheDocument();
@@ -359,15 +381,15 @@ describe('InquiryForm 유형 선택', () => {
   });
 });
 describe('InquiryForm 출석·예약 이의', () => {
-  it('예약을 고르지 않으면 제출이 비활성이고, 고르면 활성이며 reservationId 만 보낸다', async () => {
+  it('예약을 고르기 전에는 내용 입력칸이 없고, 고르면 나타나며 reservationId 만 보낸다', async () => {
     render(<InquiryForm />);
     chooseCategory('출석·예약 이의');
-    typeContent('출석이 안 잡혀요');
+    expect(writingBox()).toBeNull();
     expect(
-      screen.getByRole('button', {
+      screen.queryByRole('button', {
         name: '문의 보내기',
       }),
-    ).toBeDisabled();
+    ).toBeNull();
     expect(
       within(
         screen.getByRole('group', {
@@ -378,10 +400,9 @@ describe('InquiryForm 출석·예약 이의', () => {
     expect(
       screen.queryByText('예약을 특정할 수 없는 출석 문제는 기타로'),
     ).not.toBeInTheDocument();
-    openPicker();
     pickCard(CARD_A);
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText('201')).toBeInTheDocument();
+    typeContent('출석이 안 잡혀요');
     submit();
     await waitFor(() =>
       expect(doCreate).toHaveBeenCalledWith({
@@ -399,31 +420,31 @@ describe('InquiryForm 출석·예약 이의', () => {
       screen.getByRole('link', { name: '문의 내역 보기' }),
     ).toHaveAttribute('href', '/inquiry');
   });
-  it('예약 선택 모달의 카드에 시각·호실·상태가 보이고, 예약이 없으면 빈 상태 안내가 보인다', () => {
+  it('유형을 고르면 예약 목록이 바로 펼쳐져 카드에 시각·호실·상태가 보이고, 예약이 없으면 빈 상태 안내가 보인다', () => {
     const { unmount } = render(<InquiryForm />);
     chooseCategory('출석·예약 이의');
-    openPicker();
-    const dialog = screen.getByRole('dialog');
+    const area = screen.getByRole('group', { name: '관련 예약' });
     expect(
-      within(dialog).getByRole('button', {
+      within(area).getByRole('button', {
         name: CARD_B,
       }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole('button', {
+      within(area).getByRole('button', {
         name: CARD_A,
       }),
     ).toBeInTheDocument();
-    closePicker();
+    expect(screen.queryByRole('dialog')).toBeNull();
     unmount();
     mockReservations({
       data: [],
     });
     render(<InquiryForm />);
     chooseCategory('출석·예약 이의');
-    openPicker();
     expect(
-      within(screen.getByRole('dialog')).getByText(/예약 내역이 없습니다\./),
+      within(screen.getByRole('group', { name: '관련 예약' })).getByText(
+        /예약 내역이 없습니다\./,
+      ),
     ).toBeInTheDocument();
   });
   it('고른 예약을 변경 버튼으로 바꿀 수 있고, 출석 유형에는 선택 해제가 없다', () => {
@@ -441,7 +462,7 @@ describe('InquiryForm 출석·예약 이의', () => {
         name: '예약 변경',
       }),
     );
-    expect(pickedCardInDialog()[0]).toHaveAccessibleName(CARD_A);
+    expect(pickedCardInList()[0]).toHaveAccessibleName(CARD_A);
     pickCard(CARD_B);
     expect(screen.getByText('302')).toBeInTheDocument();
     expect(screen.queryByText('201')).toBeNull();
@@ -455,6 +476,15 @@ describe('InquiryForm 출석·예약 이의', () => {
       name: '예약 변경',
     });
     await waitFor(() => expect(changeButton).toHaveFocus());
+  });
+
+  // "예약 변경" 은 누르면 사라진다. 포커스가 body 로 떨어지지 않게 첫 카드로 옮긴다.
+  it('예약 변경을 누르면 목록이 다시 펼쳐지고 첫 카드로 포커스가 간다', async () => {
+    render(<InquiryForm />);
+    chooseCategory('출석·예약 이의');
+    pickCard(CARD_A);
+    fireEvent.click(screen.getByRole('button', { name: '예약 변경' }));
+    await waitFor(() => expect(cardsInList()[0]).toHaveFocus());
   });
 
   // /check 표의 "문의" 링크는 예약이 확정된 채로 폼을 연다 — 주 흐름에서 피커를 열지 않는다.
@@ -483,7 +513,7 @@ describe('InquiryForm 출석·예약 이의', () => {
       ),
     );
   });
-  it('딥링크는 목록이 로드되는 동안 확인 중 문구를 보이고, 못 찾으면 안내 뒤 피커 버튼을 남기며, 고르면 안내가 사라진다', () => {
+  it('딥링크는 목록이 로드되는 동안 확인 중 문구와 내용 입력칸을 보이고, 못 찾으면 안내 아래 목록을 펼치며, 고르면 안내가 사라진다', () => {
     mockSearchParamsValue = new URLSearchParams(
       'category=ATTENDANCE&reservationId=999',
     );
@@ -494,16 +524,18 @@ describe('InquiryForm 출석·예약 이의', () => {
     const { rerender } = render(<InquiryForm />);
     expect(screen.getByText(DEEP_LINK_PENDING_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(DEEP_LINK_MISSING_MESSAGE)).toBeNull();
+    // 확인 중 문구와 목록 로딩 문구를 겹쳐 보이지 않는다.
+    expect(screen.queryByText(PICKER_LOADING_MESSAGE)).toBeNull();
+    expect(writingBox()).toBeInTheDocument();
     mockReservations();
     rerender(<InquiryForm />);
     expect(screen.getByText(DEEP_LINK_MISSING_MESSAGE)).toBeInTheDocument();
     expect(
-      screen.getByRole('button', {
-        name: '예약 선택',
-      }),
+      within(screen.getByRole('group', { name: '관련 예약' })).getByRole(
+        'button',
+        { name: CARD_A },
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    openPicker();
     pickCard(CARD_A);
     expect(screen.queryByText(DEEP_LINK_MISSING_MESSAGE)).toBeNull();
     expect(screen.getByText('201')).toBeInTheDocument();
@@ -519,7 +551,7 @@ describe('InquiryForm 출석·예약 이의', () => {
   });
 
   // "다시 시도" 는 누르는 순간 "확인 중" 문구로 바뀌어 사라진다. 포커스가 body 로 떨어지면 안 된다.
-  it('딥링크 중 예약 조회가 실패하면 실패 문구와 다시 시도를 보여주고, 다시 시도 뒤 포커스는 예약 선택 버튼으로 간다', async () => {
+  it('딥링크 중 예약 조회가 실패하면 실패 문구와 다시 시도를 보여주고, 다시 시도 뒤 포커스는 관련 예약 영역으로 간다', async () => {
     mockSearchParamsValue = new URLSearchParams(
       'category=ATTENDANCE&reservationId=10',
     );
@@ -541,11 +573,7 @@ describe('InquiryForm 출석·예약 이의', () => {
     );
     expect(refetch).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(
-        screen.getByRole('button', {
-          name: '예약 선택',
-        }),
-      ).toHaveFocus(),
+      expect(screen.getByRole('group', { name: '관련 예약' })).toHaveFocus(),
     );
   });
   it('선택한 예약을 서버가 거절하면(INQUIRY-002) 선택을 비우고 목록을 다시 읽는다', async () => {
@@ -564,9 +592,8 @@ describe('InquiryForm 출석·예약 이의', () => {
     });
     render(<InquiryForm />);
     chooseCategory('출석·예약 이의');
-    typeContent('출석이 안 잡혀요');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('출석이 안 잡혀요');
     refetch.mockClear();
     submit();
     await waitFor(() =>
@@ -576,37 +603,39 @@ describe('InquiryForm 출석·예약 이의', () => {
       ),
     );
     expect(
-      screen.getByRole('button', {
-        name: '예약 선택',
-      }),
-    ).toBeInTheDocument();
-    expect(refetch).toHaveBeenCalledTimes(1);
+      within(screen.getByRole('group', { name: '관련 예약' })).getByRole(
+        'button',
+        { name: CARD_A },
+      ),
+    ).toHaveAttribute('aria-pressed', 'false');
+    // 앞 단계가 다시 비어도 쓰던 내용은 닫지 않는다. 제출만 잠긴다.
+    expect(writingBox()).toHaveValue('출석이 안 잡혀요');
+    expect(screen.getByRole('button', { name: '문의 보내기' })).toBeDisabled();
+    expect(refetch).toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalledWith('/inquiry');
   });
 });
 describe('InquiryForm 시설·키오스크 고장', () => {
-  it('방을 고르기 전엔 제출이 비활성이고, 고르면 roomId 를 보내며 예약을 고르지 않으면 reservationId 는 null 이다', async () => {
+  it('방을 고르기 전에는 내용 입력칸이 없고, 고르면 roomId 를 보내며 예약을 고르지 않으면 reservationId 는 null 이다', async () => {
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('키오스크가 꺼졌어요');
+    const area = screen.getByRole('group', {
+      name: '관련 예약',
+    });
+    expect(within(area).getByText('선택')).toBeInTheDocument();
+    // 시설 문의의 예약은 선택 사항이라 목록을 펼치지 않고 버튼만 둔다.
+    expect(within(area).queryByRole('button', { name: CARD_A })).toBeNull();
     expect(
-      within(
-        screen.getByRole('group', {
-          name: '관련 예약',
-        }),
-      ).getByText('선택'),
+      within(area).getByRole('button', { name: '예약 선택' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: '문의 보내기',
-      }),
-    ).toBeDisabled();
+    expect(writingBox()).toBeNull();
     pickRoom('306호');
     expect(
       screen.getByRole('radio', {
         name: '306호',
       }),
     ).toBeChecked();
+    typeContent('키오스크가 꺼졌어요');
     submit();
     await waitFor(() =>
       expect(doCreate).toHaveBeenCalledWith({
@@ -623,13 +652,13 @@ describe('InquiryForm 시설·키오스크 고장', () => {
   it('예약 영역이 접히지 않은 채 보이고, 예약을 고르면 방과 함께 reservationId 를 보낸다', async () => {
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('키오스크가 QR 을 못 읽어요');
     expect(
       screen.queryByRole('button', {
         name: /관련 예약 연결/,
       }),
     ).toBeNull();
     pickRoom('306호');
+    typeContent('키오스크가 QR 을 못 읽어요');
     openPicker();
     pickCard(CARD_A);
     expect(screen.getByText('201')).toBeInTheDocument();
@@ -649,11 +678,30 @@ describe('InquiryForm 시설·키오스크 고장', () => {
       }),
     );
   });
+  it('예약 선택으로 펼친 목록은 취소로 접히고 포커스가 예약 선택 버튼으로 돌아온다', async () => {
+    render(<InquiryForm />);
+    chooseCategory('시설·키오스크 고장');
+    openPicker();
+    expect(
+      within(reservationArea()).getByRole('button', { name: CARD_A }),
+    ).toBeInTheDocument();
+    // 시설 문의에는 예약과 관계없음 버튼이 없다. 예약을 고르지 않아도 방만 고르면 된다.
+    expect(
+      screen.queryByRole('button', { name: NO_RESERVATION_LABEL }),
+    ).toBeNull();
+    closePicker();
+    expect(
+      within(reservationArea()).queryByRole('button', { name: CARD_A }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '예약 선택' })).toHaveFocus(),
+    );
+  });
   it('발생 시각을 지정하면 ISO 로 보내고, 비워 두면 null 이다', async () => {
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('에어컨');
     pickRoom('428호');
+    typeContent('에어컨');
     expect(screen.getByText(OCCURRED_AT_HINT)).toBeInTheDocument();
     const twoHoursAgo = hoursAgo(2);
     setOccurredAt(localValue(twoHoursAgo));
@@ -670,8 +718,8 @@ describe('InquiryForm 시설·키오스크 고장', () => {
   it('발생 시각이 미래거나 30일보다 오래되면 문구를 보이고 제출을 잠그며, 입력에 힌트·오류가 연결된다', () => {
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('에어컨');
     pickRoom('306호');
+    typeContent('에어컨');
     const input = screen.getByLabelText(/언제 그랬나요/);
     expect(
       screen.getByRole('button', {
@@ -702,20 +750,20 @@ describe('InquiryForm 시설·키오스크 고장', () => {
       }),
     ).toBeEnabled();
   });
-  it('방 목록을 불러오는 동안은 제출이 잠기고 로딩 문구가 보인다', () => {
+  it('방 목록을 불러오는 동안은 로딩 문구만 보이고 내용 입력칸과 제출 버튼이 없다', () => {
     mockRooms({
       data: undefined,
       isPending: true,
     });
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('에어컨');
     expect(screen.getByText(ROOMS_LOADING_MESSAGE)).toBeInTheDocument();
+    expect(writingBox()).toBeNull();
     expect(
-      screen.getByRole('button', {
+      screen.queryByRole('button', {
         name: '문의 보내기',
       }),
-    ).toBeDisabled();
+    ).toBeNull();
   });
 
   // 고장난 방에서 하는 신고가 방 목록 조회 실패로 막히면 안 된다. "다시 시도" 는 누르는 순간
@@ -773,19 +821,15 @@ describe('InquiryForm 시설·키오스크 고장', () => {
     });
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('에어컨');
     expect(
       screen.getByRole('radio', {
         name: '306호',
       }),
     ).toBeInTheDocument();
     expect(screen.queryByText(ROOMS_UNAVAILABLE_MESSAGE)).toBeNull();
-    expect(
-      screen.getByRole('button', {
-        name: '문의 보내기',
-      }),
-    ).toBeDisabled();
+    expect(writingBox()).toBeNull();
     pickRoom('306호');
+    typeContent('에어컨');
     expect(
       screen.getByRole('button', {
         name: '문의 보내기',
@@ -813,8 +857,8 @@ describe('InquiryForm 시설·키오스크 고장', () => {
     });
     render(<InquiryForm />);
     chooseCategory('시설·키오스크 고장');
-    typeContent('에어컨');
     pickRoom('306호');
+    typeContent('에어컨');
     submit();
     await waitFor(() =>
       expect(mockOpenErrorSnackbar).toHaveBeenCalledWith(
@@ -836,7 +880,7 @@ describe('InquiryForm 시설·키오스크 고장', () => {
   });
 });
 describe('InquiryForm 기타', () => {
-  it('예약은 선택 사항이고 내용만으로 제출할 수 있다', async () => {
+  it('예약은 선택 사항이고, 예약과 관계없음을 누르면 내용만으로 제출할 수 있다', async () => {
     render(<InquiryForm />);
     chooseCategory('기타');
     expect(
@@ -844,6 +888,8 @@ describe('InquiryForm 기타', () => {
         '선택',
       ),
     ).toBeInTheDocument();
+    expect(writingBox()).toBeNull();
+    skipReservation();
     typeContent('예약 시간을 늘려 주세요');
     submit();
     await waitFor(() =>
@@ -860,9 +906,8 @@ describe('InquiryForm 기타', () => {
   it('예약을 고르면 출석 기록은 접혀 있고 선택한 reservationId를 보낸다', async () => {
     render(<InquiryForm />);
     chooseCategory('기타');
-    typeContent('문의합니다');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('문의합니다');
     expect(screen.getByRole('button', { name: '기록 보기' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -879,9 +924,8 @@ describe('InquiryForm 기타', () => {
   it('선택 해제하면 연결 없이 보내고 포커스가 예약 선택 버튼으로 간다', async () => {
     render(<InquiryForm />);
     chooseCategory('기타');
-    typeContent('문의합니다');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('문의합니다');
     fireEvent.click(
       screen.getByRole('button', {
         name: '연결 해제',
@@ -907,9 +951,8 @@ describe('InquiryForm 기타', () => {
   it('기록 보기와 접기는 연결한 예약과 문의 초안을 보존한다', async () => {
     render(<InquiryForm />);
     chooseCategory('기타');
-    typeContent('내 문의');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('내 문의');
     fireEvent.click(screen.getByRole('button', { name: '기록 보기' }));
     fireEvent.click(screen.getByRole('button', { name: '기록 접기' }));
     expect(screen.getByRole('textbox', { name: '문의 내용' })).toHaveValue(
@@ -939,15 +982,81 @@ describe('InquiryForm 기타', () => {
     ).toBeInTheDocument();
   });
 });
+describe('InquiryForm 기타의 예약과 관계없음', () => {
+  it('누르면 목록이 접혀 관계없음과 예약 선택 버튼만 남고, 다시 펼친 목록은 취소로 접는다', async () => {
+    render(<InquiryForm />);
+    chooseCategory('기타');
+    expect(writingBox()).toBeNull();
+    skipReservation();
+    expect(
+      within(reservationArea()).getByText(NO_RESERVATION_LABEL),
+    ).toBeInTheDocument();
+    expect(
+      within(reservationArea()).queryByRole('button', { name: CARD_A }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '예약 선택' })).toHaveFocus(),
+    );
+    typeContent('초안');
+    openPicker();
+    await waitFor(() => expect(cardsInList()[0]).toHaveFocus());
+    // 이미 관계없음인 상태라 같은 일을 하는 버튼은 두지 않고 취소만 둔다.
+    expect(
+      screen.queryByRole('button', { name: NO_RESERVATION_LABEL }),
+    ).toBeNull();
+    closePicker();
+    expect(
+      within(reservationArea()).getByText(NO_RESERVATION_LABEL),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '예약 선택' })).toHaveFocus(),
+    );
+    openPicker();
+    pickCard(CARD_A);
+    expect(screen.getByText('201')).toBeInTheDocument();
+    expect(screen.queryByText(NO_RESERVATION_LABEL)).toBeNull();
+    expect(writingBox()).toHaveValue('초안');
+  });
+
+  // 관계없음은 기타에서만 뜻이 있다. 다른 유형으로 가면 지우고, 쓴 내용이 없으면 입력칸도 닫는다.
+  it('누른 뒤 출석으로 바꾸면 목록이 다시 펼쳐지고, 쓴 내용이 없으면 입력칸이 닫힌다', () => {
+    render(<InquiryForm />);
+    chooseCategory('기타');
+    skipReservation();
+    expect(writingBox()).toBeInTheDocument();
+    chooseCategory('출석·예약 이의');
+    expect(writingBox()).toBeNull();
+    expect(
+      within(reservationArea()).getByRole('button', { name: CARD_A }),
+    ).toBeInTheDocument();
+    chooseCategory('기타');
+    expect(
+      screen.getByRole('button', { name: NO_RESERVATION_LABEL }),
+    ).toBeInTheDocument();
+    expect(writingBox()).toBeNull();
+  });
+
+  // 연결을 해제하고도 입력칸이 닫히면 쓰던 글이 눈앞에서 사라진다. 관계없음으로 둔다.
+  it('고른 예약을 연결 해제하면 관계없음이 되고 쓰던 내용은 남는다', () => {
+    render(<InquiryForm />);
+    chooseCategory('기타');
+    pickCard(CARD_A);
+    typeContent('문의합니다');
+    fireEvent.click(screen.getByRole('button', { name: '연결 해제' }));
+    expect(
+      within(reservationArea()).getByText(NO_RESERVATION_LABEL),
+    ).toBeInTheDocument();
+    expect(writingBox()).toHaveValue('문의합니다');
+  });
+});
 describe('InquiryForm 유형 전환', () => {
   // 화면에서 숨긴 값이 제출되면 학생이 보이지도 지울 수도 없는 연결이 생긴다. 예약 영역은 시설에서도
   // 보이므로 고른 예약은 남고, 시설 밖에서 숨는 방·시각만 비운다.
   it('예약을 고른 뒤 시설로 바꾸면 예약이 남아 보이고, 방·시각을 고른 뒤 기타로 바꾸면 방·시각만 비워진다', async () => {
     render(<InquiryForm />);
     chooseCategory('기타');
-    typeContent('전환 테스트');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('전환 테스트');
     chooseCategory('시설·키오스크 고장');
     expect(screen.getByText('201')).toBeInTheDocument();
     pickRoom('306호');
@@ -981,9 +1090,8 @@ describe('InquiryForm 유형 전환', () => {
   it('출석에서 피커로 예약을 고른 뒤 기타로 바꾸면 예약 영역이 펼쳐진 채 카드가 보이고 그대로 제출된다', async () => {
     render(<InquiryForm />);
     chooseCategory('출석·예약 이의');
-    typeContent('전환 테스트');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('전환 테스트');
     expect(screen.getByText('201')).toBeInTheDocument();
     chooseCategory('기타');
     expect(screen.getByRole('button', { name: '기록 보기' })).toHaveAttribute(
@@ -1009,9 +1117,8 @@ describe('InquiryForm 유형 전환', () => {
   it('출석에서 고른 예약은 시설로 바꿔도 카드로 남고 방과 함께 제출된다', async () => {
     render(<InquiryForm />);
     chooseCategory('출석·예약 이의');
-    typeContent('전환 테스트');
-    openPicker();
     pickCard(CARD_A);
+    typeContent('전환 테스트');
     chooseCategory('시설·키오스크 고장');
     expect(screen.getByText('201')).toBeInTheDocument();
     pickRoom('428호');
@@ -1035,6 +1142,7 @@ describe('InquiryForm 제출 공통', () => {
       isPending: true,
     });
     render(<InquiryForm />);
+    skipReservation();
     expect(
       screen.getByRole('button', {
         name: '보내는 중',
@@ -1050,6 +1158,7 @@ describe('InquiryForm 제출 공통', () => {
     );
     render(<InquiryForm />);
     chooseCategory('기타');
+    skipReservation();
     typeContent('문의합니다');
     await doubleTap(
       screen.getByRole('button', {
@@ -1064,6 +1173,7 @@ describe('InquiryForm 제출 공통', () => {
   it('내용의 앞뒤 공백을 지워 보낸다', async () => {
     render(<InquiryForm />);
     chooseCategory('기타');
+    skipReservation();
     typeContent('  냉방이 안 돼요  ');
     submit();
     await waitFor(() =>
@@ -1086,6 +1196,7 @@ describe('InquiryForm 제출 공통', () => {
     });
     render(<InquiryForm />);
     chooseCategory('기타');
+    skipReservation();
     typeContent('문의');
     submit();
     await waitFor(() => expect(doCreate).toHaveBeenCalledTimes(1));
@@ -1346,7 +1457,7 @@ describe('InquiryForm 수정 모드', () => {
         name: '다른 예약으로 변경',
       }),
     );
-    expect(pickedCardInDialog()[0]).toHaveAccessibleName(CARD_A);
+    expect(pickedCardInList()[0]).toHaveAccessibleName(CARD_A);
     closePicker();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(
@@ -1409,6 +1520,31 @@ describe('InquiryForm 수정 모드', () => {
     expect(
       screen.getByText('201호 · 8월 5일 (수) 10:00–11:00'),
     ).toBeInTheDocument();
+  });
+  it('예약 없이 접수한 기타 문의는 예약과 관계없음으로 열리고 내용 입력칸이 보인다', () => {
+    mockEdit(
+      editInquiry({
+        category: 'ETC',
+        reservationId: null,
+        reservationSummary: null,
+      }),
+    );
+    render(<InquiryForm />);
+    expect(
+      within(reservationArea()).getByText(NO_RESERVATION_LABEL),
+    ).toBeInTheDocument();
+    expect(
+      within(reservationArea()).queryByRole('button', { name: CARD_A }),
+    ).toBeNull();
+    expect(writingBox()).toHaveValue('출석이 안 잡혔어요');
+  });
+  it('예약이 연결된 출석 문의는 처음부터 내용 입력칸이 보이고 목록은 접혀 있다', () => {
+    mockEdit(editInquiry());
+    render(<InquiryForm />);
+    expect(writingBox()).toHaveValue('출석이 안 잡혔어요');
+    expect(
+      within(reservationArea()).queryByRole('button', { name: CARD_A }),
+    ).toBeNull();
   });
   it('스냅샷 없이 예약만 연결된 문의도 빈 상자로 보이지 않는다', () => {
     mockEdit(

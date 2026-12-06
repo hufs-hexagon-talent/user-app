@@ -1,4 +1,4 @@
-// 예약 선택 모달·예약 카드·문의 내역 목록이 쓰는 표시 규칙(라벨·포맷·정렬).
+// 문의 폼의 예약 목록·예약 카드·문의 내역 목록이 쓰는 표시 규칙(라벨·포맷·정렬).
 // 화면 로직은 여기에만 두고 컴포넌트는 그리기만 한다.
 
 // 출석 상태 라벨. NOT_VISITED 는 시작 전 "예약", 시작 후 종료까지 "이용 중" 으로 표시한다.
@@ -65,7 +65,7 @@ export const formatRoom = reservation =>
   `${reservation.roomName}-${reservation.partitionNumber}`;
 
 // 시작시각 내림차순. 서버(/reservations/me)는 정렬을 주지 않는다. 상한은 두지 않는다 —
-// 모달이 스크롤되고 서버가 이미 전량을 준다.
+// 목록은 처음 세 건과 "더 보기" 로 보이고 서버가 이미 전량을 준다.
 export const sortReservationsLatestFirst = list => {
   if (!Array.isArray(list)) return [];
   return [...list].sort(
@@ -101,7 +101,7 @@ export const isDisputable = (reservation, now = new Date()) => {
   );
 };
 
-// 피커 카드용 — 날짜는 그룹 제목이 갖는다(시작일로 묶는다). 접근 이름에는 formatReservationTime(날짜 포함)을 쓴다.
+// 예약 목록 카드용 — 날짜는 그룹 제목이 갖는다(시작일로 묶는다). 접근 이름에는 formatReservationTime(날짜 포함)을 쓴다.
 export const formatReservationTimeRange = reservation => {
   const { startClock, endClock } = reservationTimes(reservation);
   return `${startClock}~${endClock}`;
