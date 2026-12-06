@@ -5,10 +5,6 @@ import { RecoilRoot } from 'recoil';
 import { queryClient } from './queryClient';
 
 import SnackbarProvider from 'react-simple-snackbar';
-import 'swiper/css';
-import 'swiper/css/navigation';
-import 'swiper/css/pagination';
-import 'swiper/css/scrollbar';
 import './index.css';
 
 import reportWebVitals from './reportWebVitals';

@@ -172,7 +172,7 @@ const MyPage = () => {
               type="button"
               className="menu-item"
               onClick={() => navigate('/inquiry')}>
-              내 문의
+              문의 내역
               <span aria-hidden="true">›</span>
             </button>
           </div>

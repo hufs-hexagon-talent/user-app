@@ -395,10 +395,9 @@ describe('InquiryForm 출석·예약 이의', () => {
     expect(
       await screen.findByRole('button', { name: '접수 완료' }),
     ).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('link', { name: '내 문의 보기' })).toHaveAttribute(
-      'href',
-      '/inquiry',
-    );
+    expect(
+      screen.getByRole('link', { name: '문의 내역 보기' }),
+    ).toHaveAttribute('href', '/inquiry');
   });
   it('예약 선택 모달의 카드에 시각·호실·상태가 보이고, 예약이 없으면 빈 상태 안내가 보인다', () => {
     const { unmount } = render(<InquiryForm />);
@@ -767,7 +766,7 @@ describe('InquiryForm 시설·키오스크 고장', () => {
   });
 
   // react-query v5 는 재조회가 실패해도 data 를 유지한 채 isError 만 켠다. 목록이 손에 있으면
-  // 세그먼트를 그리고 방 선택을 요구한다(피커·내 문의 목록과 같은 순서).
+  // 세그먼트를 그리고 방 선택을 요구한다(피커·문의 내역 목록과 같은 순서).
   it('방 목록 캐시가 있으면 재조회가 실패해도 세그먼트만 보이고 방을 골라야 제출할 수 있다', () => {
     mockRooms({
       isError: true,

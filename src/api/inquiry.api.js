@@ -4,7 +4,7 @@ import { queryClient } from '../queryClient';
 
 import { apiClient } from './client';
 
-// 내 문의 목록 조회
+// 문의 내역 조회
 export const fetchMyInquiries = async () => {
   const response = await apiClient.get('/inquiries/me');
   return response.data.data.inquiryInfoResponses;
