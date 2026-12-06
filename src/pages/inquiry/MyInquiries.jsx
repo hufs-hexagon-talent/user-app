@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Button } from 'flowbite-react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ImageIcon } from 'lucide-react';
 
 import { useMyInquiries } from '../../api/inquiry.api';
 import BooEmptyState from '../../components/BooEmptyState';
 
+import AttachmentNoticeBox from './AttachmentNoticeBox';
 import { CATEGORY_LABELS, STATUS_LABELS } from './inquiryLabels';
 import InquiryHistoryDrawer from './InquiryHistoryDrawer';
 import {
@@ -31,6 +32,16 @@ const formatAt = value => format(new Date(value), 'yyyy-MM-dd HH:mm');
 
 const MyInquiries = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  // 상세가 문의를 끝내 찾지 못해 넘긴 사진 부분 실패 안내. 상세와 같은 방식으로 받자마자 state 를 지운다.
+  const [notice, setNotice] = useState(
+    () => location.state?.attachmentNotice ?? null,
+  );
+  useEffect(() => {
+    if (location.state?.attachmentNotice) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyStatus, setHistoryStatus] = useState('OPEN');
   const {
@@ -72,6 +83,10 @@ const MyInquiries = () => {
     // 답변 완료는 답변 시각, 그 외는 접수 시각 — 정렬 키와 같은 값을 라벨과 함께 찍는다.
     const { label: dateLabel, at } = rowDate(inquiry);
     const rowAt = formatAt(at);
+    // 필드가 없는 응답(사진 API 가 없는 옛 서버)은 0장이다.
+    const photoCount = Array.isArray(inquiry.attachments)
+      ? inquiry.attachments.length
+      : 0;
 
     return (
       <li key={inquiry.inquiryId}>
@@ -83,7 +98,9 @@ const MyInquiries = () => {
           onClick={() => navigate(`/inquiry/${inquiry.inquiryId}`)}
           aria-label={`${CATEGORY_LABELS[inquiry.category]} ${
             STATUS_LABELS[inquiry.status]
-          }${showAnswerChip ? ' 이전 답변' : ''} ${dateLabel}일 ${rowAt} 문의 보기`}
+          }${showAnswerChip ? ' 이전 답변' : ''}${
+            photoCount > 0 ? ` 사진 ${photoCount}장` : ''
+          } ${dateLabel}일 ${rowAt} 문의 보기`}
           aria-describedby={meta ? metaId : undefined}
           className={`${rowClass}${inDrawer ? '' : ' sm:p-4'}`}>
           {/* flex 아이템의 기본 min-width: auto 는 콘텐츠 최소 크기보다 작아지지 않는다.
@@ -106,10 +123,16 @@ const MyInquiries = () => {
               </span>
               <span
                 className={`flex h-5 items-center justify-between gap-2 whitespace-nowrap${inDrawer ? '' : ' sm:flex-1'}`}>
-                <span>
+                <span className="flex items-center gap-2">
                   {showAnswerChip && (
                     <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
                       이전 답변
+                    </span>
+                  )}
+                  {photoCount > 0 && (
+                    <span className="inline-flex items-center gap-0.5 text-xs tabular-nums text-gray-600">
+                      <ImageIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                      {photoCount}
                     </span>
                   )}
                 </span>
@@ -232,6 +255,9 @@ const MyInquiries = () => {
           문의하기
         </button>
       </div>
+
+      {/* 문의가 목록에 없는 경우라 '수정에서 다시 올리기'는 두지 않는다. */}
+      <AttachmentNoticeBox notice={notice} onClose={() => setNotice(null)} />
 
       {queryNotice}
 

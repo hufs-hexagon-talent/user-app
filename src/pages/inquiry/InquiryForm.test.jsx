@@ -55,15 +55,20 @@ import {
 } from '@testing-library/react';
 import {
   useCreateInquiry,
+  useInquiryAttachmentBlob,
   useMyInquiries,
+  useSaveInquiryAttachments,
   useUpdateInquiry,
 } from '../../api/inquiry.api';
 import { useUserReservation } from '../../api/reservation.api';
 import { useInquiryRooms } from '../../api/room.api';
+import { compressPhoto } from './imageCompress';
+import { INQUIRY_DRAFT_KEY } from './inquiryDraft';
 import InquiryForm, {
   DEEP_LINK_ERROR_MESSAGE,
   DEEP_LINK_MISSING_MESSAGE,
   DEEP_LINK_PENDING_MESSAGE,
+  DRAFT_RESTORED_MESSAGE,
   EDIT_LOADING_MESSAGE,
   LINKED_RESERVATION_HINT,
   NO_RESERVATION_LABEL,
@@ -76,11 +81,19 @@ import InquiryForm, {
 import { FUTURE_MESSAGE, TOO_OLD_MESSAGE } from './occurredAt';
 import { formatLocalDateTime } from './reservationView';
 import { PICKER_LOADING_MESSAGE } from './ReservationPicker';
-vi.mock('../../api/inquiry.api', () => ({
+// 폼은 저장 훅을 늘 부르므로 목에서 빼면 기존 테스트가 모두 깨진다. 판정 함수는 실제 것을 쓴다.
+vi.mock('../../api/inquiry.api', async importOriginal => ({
+  hasAttachmentSupport: (await importOriginal()).hasAttachmentSupport,
   useAttendanceProcess: () => ({ isPending: true }),
   useMyInquiries: vi.fn(),
   useCreateInquiry: vi.fn(),
   useUpdateInquiry: vi.fn(),
+  useSaveInquiryAttachments: vi.fn(),
+  useInquiryAttachmentBlob: vi.fn(),
+}));
+// jsdom 에는 이미지 디코딩과 canvas 가 없다. 줄이기는 imageCompress.test.js 가 본다.
+vi.mock('./imageCompress', () => ({
+  compressPhoto: vi.fn(),
 }));
 vi.mock('../../api/reservation.api', () => ({
   useUserReservation: vi.fn(),
@@ -109,6 +122,16 @@ vi.mock('react-router-dom', () => ({
 }));
 const doCreate = vi.fn();
 const doUpdate = vi.fn();
+const doSave = vi.fn();
+const saveResult = (over = {}) => ({
+  uploaded: 0,
+  deleted: 0,
+  failedUploads: [],
+  failedDeletes: [],
+  keptDeletes: 0,
+  stopped: false,
+  ...over,
+});
 
 // 종료 시각이 과거여야 NOT_VISITED 가 "미출석" 으로 고정된다(미래면 "예약").
 const RESERVATION_A = {
@@ -264,10 +287,29 @@ const doubleTap = async button => {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
   mockParamsValue = {};
   mockSearchParamsValue = new URLSearchParams();
   doCreate.mockResolvedValue({});
   doUpdate.mockResolvedValue({});
+  doSave.mockResolvedValue(saveResult());
+  useSaveInquiryAttachments.mockReturnValue({
+    mutateAsync: doSave,
+    isPending: false,
+  });
+  useInquiryAttachmentBlob.mockReturnValue({
+    data: new Blob(['old']),
+    isError: false,
+    isFetching: false,
+  });
+  compressPhoto.mockImplementation(async file => ({
+    ok: true,
+    blob: new Blob([file.name]),
+    width: 2048,
+    height: 1536,
+  }));
+  URL.createObjectURL = vi.fn(() => 'blob:preview');
+  URL.revokeObjectURL = vi.fn();
   useCreateInquiry.mockReturnValue({
     mutateAsync: doCreate,
     isPending: false,
@@ -1698,5 +1740,750 @@ describe('InquiryForm 수정 모드', () => {
       ),
     );
     expect(mockNavigate).toHaveBeenCalledWith('/inquiry');
+  });
+});
+
+// ── 사진 ──
+
+const photoFile = name =>
+  new File([new Uint8Array([0xff, 0xd8, 0xff])], name, { type: 'image/jpeg' });
+const pickPhotos = async (...names) => {
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('사진 파일 선택'), {
+      target: { files: names.map(photoFile) },
+    });
+  });
+};
+// 더하기 칸에는 '사진 1/3' 만 보이고 접근 이름은 '사진 추가, 사진 1/3' 이다.
+const addPhotoButton = () =>
+  screen.queryByRole('button', { name: /^사진 추가/ });
+const sendButton = () => screen.getByRole('button', { name: '문의 보내기' });
+const doneButton = () => screen.queryByRole('button', { name: '접수 완료' });
+// 기타는 예약 단계에 '예약과 관계없음' 으로 답해야 내용 카드가 열린다.
+const writeEtc = text => {
+  chooseCategory('기타');
+  skipReservation();
+  if (text) typeContent(text);
+};
+const deferred = () => {
+  let resolve;
+  const promise = new Promise(done => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+const CREATED = { data: { inquiryId: 55, attachments: [] } };
+const networkError = () => new Error('Network Error');
+const daysAgo = days => {
+  const date = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  date.setSeconds(0, 0);
+  return date;
+};
+const writeDraft = (over = {}) =>
+  sessionStorage.setItem(
+    INQUIRY_DRAFT_KEY,
+    JSON.stringify({
+      savedAt: Date.now(),
+      category: 'FACILITY',
+      content: '적던 내용',
+      roomId: 2,
+      occurredAt: localValue(hoursAgo(3)),
+      timeAnswered: true,
+      noReservation: true,
+      ...over,
+    }),
+  );
+
+describe('InquiryForm 사진 접수', () => {
+  beforeEach(() => {
+    doCreate.mockResolvedValue(CREATED);
+  });
+
+  it('빈 사진 줄에는 사진 0/3 더하기 칸만 있다', () => {
+    render(<InquiryForm />);
+    writeEtc();
+
+    expect(addPhotoButton()).toHaveAccessibleName('사진 추가, 사진 0/3');
+    expect(screen.getByText('사진 0/3')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /사진/ })).toBeNull();
+  });
+
+  it('사진이 없으면 저장 훅을 부르지 않고 접수 완료로 바뀐다', async () => {
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    submit();
+
+    await waitFor(() => expect(doneButton()).toBeInTheDocument());
+    expect(doSave).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('접수 응답의 문의 번호로 고른 순서대로 올리고, 모두 성공하면 접수 완료로 바뀌고 미리 보기만 남는다', async () => {
+    const blobs = {};
+    compressPhoto.mockImplementation(async file => {
+      blobs[file.name] = new Blob([file.name]);
+      return { ok: true, blob: blobs[file.name] };
+    });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg', 'b.jpg');
+    expect(screen.getByText('사진 2/3')).toBeInTheDocument();
+    submit();
+
+    await waitFor(() => expect(doneButton()).toBeInTheDocument());
+    expect(doSave).toHaveBeenCalledTimes(1);
+    const args = doSave.mock.calls[0][0];
+    expect(args).toMatchObject({ inquiryId: 55, existingCount: 0 });
+    expect(args.uploads).toEqual([
+      { blob: blobs['a.jpg'], fileName: 'photo-1.jpg' },
+      { blob: blobs['b.jpg'], fileName: 'photo-2.jpg' },
+    ]);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('img', { name: /새 사진/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /빼기$/ })).toBeNull();
+    expect(addPhotoButton()).toBeNull();
+  });
+
+  it('부분 실패면 상세로 가서 문의는 접수됐다는 안내를 넘긴다', async () => {
+    doSave.mockResolvedValue(
+      saveResult({
+        uploaded: 1,
+        failedUploads: [{ index: 1, error: networkError() }],
+      }),
+    );
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg', 'b.jpg');
+    submit();
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/inquiry/55', {
+        state: {
+          attachmentNotice: {
+            mode: 'create',
+            title: '문의는 접수됐지만 사진 1장을 올리지 못했습니다.',
+            reason: '사진을 올리지 못했습니다.',
+            retryable: true,
+          },
+        },
+      }),
+    );
+    expect(doneButton()).toBeNull();
+  });
+
+  // 사진 API 가 없는 옛 서버(배포 순서가 뒤바뀌거나 API 를 되돌린 경우)에 사진을 보내면 한 장씩 실패한다.
+  it('접수 응답에 attachments 가 없으면 사진을 보내지 않고 사진 기능이 없다고 안내한다', async () => {
+    doCreate.mockResolvedValue({ data: { inquiryId: 55 } });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/inquiry/55', {
+        state: {
+          attachmentNotice: {
+            mode: 'unavailable',
+            title: '사진 기능을 지금 쓸 수 없어 문의만 접수했습니다.',
+            retryable: false,
+          },
+        },
+      }),
+    );
+    expect(doSave).not.toHaveBeenCalled();
+  });
+
+  it('접수 응답에 문의 번호가 없으면 사진을 보내지 않고 알린 뒤 접수 완료로 바뀐다', async () => {
+    doCreate.mockResolvedValue({ data: {} });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() => expect(doneButton()).toBeInTheDocument());
+    expect(doSave).not.toHaveBeenCalled();
+    expect(mockOpenErrorSnackbar).toHaveBeenCalledWith(
+      '사진을 올리지 못했습니다.',
+      3000,
+    );
+  });
+
+  it('목록의 첫 문의에 attachments 가 없으면 사진 줄을 그리지 않고, 목록이 비었으면 그린다', () => {
+    useMyInquiries.mockReturnValue({
+      data: [editInquiry()],
+      isPending: false,
+    });
+    const { unmount } = render(<InquiryForm />);
+    writeEtc();
+    expect(writingBox()).toBeInTheDocument();
+    expect(addPhotoButton()).toBeNull();
+    expect(screen.queryByLabelText('사진 파일 선택')).toBeNull();
+    unmount();
+
+    useMyInquiries.mockReturnValue({
+      data: [editInquiry({ attachments: [] })],
+      isPending: false,
+    });
+    const { unmount: unmountSupported } = render(<InquiryForm />);
+    writeEtc();
+    expect(addPhotoButton()).toBeInTheDocument();
+    unmountSupported();
+
+    useMyInquiries.mockReturnValue({ data: [], isPending: false });
+    render(<InquiryForm />);
+    writeEtc();
+    expect(addPhotoButton()).toBeInTheDocument();
+  });
+
+  // 목록이 늦게 와 옛 서버로 드러나면 사진 줄이 사라진다. 줄이던 사진이 남아 제출을 잠그면 학생은
+  // 그 사진을 뺄 수도 없어 새로 고침 전에는 사진 없는 문의도 접수하지 못한다.
+  it('줄이는 도중 목록이 옛 서버로 드러나면 담은 사진을 버리고 사진 없이 접수한다', async () => {
+    const compress = deferred();
+    compressPhoto.mockReturnValue(compress.promise);
+    useMyInquiries.mockReturnValue({ data: undefined, isPending: true });
+    const { rerender } = render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    expect(screen.getByText('줄이는 중')).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+
+    useMyInquiries.mockReturnValue({
+      data: [editInquiry()],
+      isPending: false,
+    });
+    rerender(<InquiryForm />);
+    expect(addPhotoButton()).toBeNull();
+    await act(async () => {
+      compress.resolve({ ok: true, blob: new Blob(['a']) });
+    });
+    submit();
+
+    await waitFor(() => expect(doneButton()).toBeInTheDocument());
+    expect(doCreate).toHaveBeenCalledTimes(1);
+    expect(doSave).not.toHaveBeenCalled();
+  });
+
+  it('사진 줄이 사라졌다 다시 서도 줄이던 사진은 돌아오지 않는다', async () => {
+    const compress = deferred();
+    compressPhoto.mockReturnValue(compress.promise);
+    useMyInquiries.mockReturnValue({ data: undefined, isPending: true });
+    const { rerender } = render(<InquiryForm />);
+    writeEtc();
+    await pickPhotos('a.jpg');
+
+    useMyInquiries.mockReturnValue({
+      data: [editInquiry()],
+      isPending: false,
+    });
+    rerender(<InquiryForm />);
+    await act(async () => {
+      compress.resolve({ ok: true, blob: new Blob(['a']) });
+    });
+    useMyInquiries.mockReturnValue({
+      data: [editInquiry({ attachments: [] })],
+      isPending: false,
+    });
+    rerender(<InquiryForm />);
+
+    expect(addPhotoButton()).toBeEnabled();
+    expect(screen.getByText('사진 0/3')).toBeInTheDocument();
+    expect(screen.queryByText('줄이는 중')).toBeNull();
+    expect(screen.queryByRole('img', { name: /새 사진/ })).toBeNull();
+  });
+
+  it('접수가 실패하면 사진을 올리지 않는다', async () => {
+    doCreate.mockRejectedValue({
+      response: { status: 500, data: { code: 'SYS-001' } },
+    });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() => expect(mockOpenErrorSnackbar).toHaveBeenCalled());
+    expect(doSave).not.toHaveBeenCalled();
+  });
+
+  it('사진을 줄이는 동안에는 보내기 버튼이 꺼지고 옆에 이유를 적는다', async () => {
+    compressPhoto.mockReturnValue(new Promise(() => {}));
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+
+    expect(screen.getByText('줄이는 중')).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+    expect(sendButton()).toHaveAccessibleDescription(SUBMIT_REASONS.photos);
+    expect(addPhotoButton()).toBeDisabled();
+  });
+
+  // 내용 카드는 앞 단계가 다시 비면 닫힐 수 있다. 사진을 담았으면 그 사진이 눈앞에서 사라지면 안 된다.
+  it('내용 없이 사진만 담고 출석 이의로 바꿔도 내용 카드는 닫히지 않는다', async () => {
+    render(<InquiryForm />);
+    writeEtc();
+    await pickPhotos('a.jpg');
+    chooseCategory('출석·예약 이의');
+
+    expect(writingBox()).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '새 사진 1' })).toBeInTheDocument();
+    expect(sendButton()).toHaveAccessibleDescription(
+      SUBMIT_REASONS.reservation,
+    );
+  });
+
+  it('사진을 올리는 동안 두 번 눌러도 접수는 한 번이고 진행 문구를 보인다', async () => {
+    const upload = deferred();
+    doSave.mockImplementation(async ({ onProgress }) => {
+      onProgress({ current: 1, total: 2 });
+      return upload.promise;
+    });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg', 'b.jpg');
+
+    await doubleTap(sendButton());
+
+    expect(doCreate).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('사진 1/2 올리는 중')).toHaveAttribute(
+      'role',
+      'status',
+    );
+    await act(async () => {
+      upload.resolve(saveResult({ uploaded: 2 }));
+    });
+    expect(doCreate).toHaveBeenCalledTimes(1);
+    expect(doneButton()).toBeInTheDocument();
+    expect(screen.queryByText('사진 1/2 올리는 중')).toBeNull();
+  });
+
+  // 스낵바 제공자는 앱에 하나라 다른 화면에서도 보인다. 떠난 화면에서 이동을 부르면 학생을 끌고 간다.
+  it('업로드 중에 화면을 떠나면 이동하지 않고 실패만 스낵바로 한 번 알린다', async () => {
+    const upload = deferred();
+    doSave.mockReturnValue(upload.promise);
+    const { unmount } = render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    submit();
+    await waitFor(() => expect(doSave).toHaveBeenCalled());
+
+    unmount();
+    mockNavigate.mockClear();
+    await act(async () => {
+      upload.resolve(
+        saveResult({ failedUploads: [{ index: 0, error: networkError() }] }),
+      );
+    });
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockOpenErrorSnackbar).toHaveBeenCalledTimes(1);
+    expect(mockOpenErrorSnackbar).toHaveBeenCalledWith(
+      '문의는 접수됐지만 사진 1장을 올리지 못했습니다.',
+      6000,
+    );
+  });
+
+  it('세션이 만료돼 멈췄으면 안내 없이 로그인 이동에 맡긴다', async () => {
+    doSave.mockResolvedValue(
+      saveResult({
+        failedUploads: [
+          {
+            index: 0,
+            error: { sessionExpired: true, response: { status: 401 } },
+          },
+        ],
+        stopped: true,
+      }),
+    );
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() => expect(doSave).toHaveBeenCalled());
+    await act(async () => {});
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockOpenErrorSnackbar).not.toHaveBeenCalled();
+  });
+});
+
+describe('InquiryForm 사진 수정', () => {
+  const withPhotos = (over = {}) =>
+    editInquiry({
+      category: 'ETC',
+      reservationId: null,
+      reservationSummary: null,
+      attachments: [{ attachmentId: 31 }, { attachmentId: 32 }],
+      ...over,
+    });
+
+  it('수정 대상 문의에 attachments 가 없으면 사진 줄을 그리지 않는다', () => {
+    mockEdit(editInquiry());
+    render(<InquiryForm />);
+
+    expect(writingBox()).toBeInTheDocument();
+    expect(addPhotoButton()).toBeNull();
+  });
+
+  it('본문을 바꿨으면 수정을 먼저 보내고, 지울 사진과 기존 사진 수를 저장 훅에 넘긴다', async () => {
+    const order = [];
+    doUpdate.mockImplementation(async () => order.push('update'));
+    doSave.mockImplementation(async () => {
+      order.push('save');
+      return saveResult({ uploaded: 1, deleted: 1 });
+    });
+    mockEdit(withPhotos());
+    render(<InquiryForm />);
+    expect(
+      screen.getByRole('img', { name: '기존 사진 1' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('사진 2/3')).toBeInTheDocument();
+
+    typeContent('고친 내용');
+    fireEvent.click(screen.getByRole('button', { name: '기존 사진 1 지우기' }));
+    expect(screen.getByText('지울 예정')).toBeInTheDocument();
+    expect(screen.getByText('사진 1/3')).toBeInTheDocument();
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/inquiry'));
+    expect(order).toEqual(['update', 'save']);
+    expect(doSave.mock.calls[0][0]).toMatchObject({
+      inquiryId: 9,
+      existingCount: 2,
+      deletes: [31],
+      uploads: [{ fileName: 'photo-1.jpg' }],
+    });
+    expect(mockOpenSuccessSnackbar).toHaveBeenCalledWith(
+      '문의를 수정했습니다.',
+      3000,
+    );
+  });
+
+  it('본문 수정 뒤 사진이 부분 실패하면 update 안내로 상세에 간다', async () => {
+    doSave.mockResolvedValue(
+      saveResult({
+        failedUploads: [{ index: 0, error: networkError() }],
+        keptDeletes: 1,
+      }),
+    );
+    mockEdit(withPhotos());
+    render(<InquiryForm />);
+    typeContent('고친 내용');
+    fireEvent.click(screen.getByRole('button', { name: '기존 사진 1 지우기' }));
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/inquiry/9', {
+        state: {
+          attachmentNotice: expect.objectContaining({
+            mode: 'update',
+            title: '문의는 수정됐지만 사진 1장을 올리지 못했습니다.',
+            keptLine: '지우려던 사진 1장은 그대로 두었습니다.',
+          }),
+        },
+      }),
+    );
+    expect(mockOpenSuccessSnackbar).not.toHaveBeenCalled();
+  });
+
+  it('답변이 끝나 수정이 거절되면(INQUIRY-003) 사진 요청을 보내지 않는다', async () => {
+    doUpdate.mockRejectedValue({
+      response: { status: 400, data: { code: 'INQUIRY-003' } },
+    });
+    mockEdit(withPhotos());
+    render(<InquiryForm />);
+    typeContent('고친 내용');
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/inquiry'));
+    expect(doSave).not.toHaveBeenCalled();
+  });
+
+  // 발생 시각을 28일 전으로 적은 문의에 사흘 뒤 사진만 더하려는 학생이 30일 검사에 막히면 안 된다.
+  it('본문이 그대로면 발생 시각이 30일을 넘었어도 사진만 저장하고 수정 요청은 보내지 않는다', async () => {
+    mockEdit(
+      withPhotos({
+        category: 'FACILITY',
+        roomId: 2,
+        roomName: '428',
+        occurredAt: daysAgo(31).toISOString(),
+        attachments: [],
+      }),
+    );
+    render(<InquiryForm />);
+    expect(screen.getByRole('alert')).toHaveTextContent(TOO_OLD_MESSAGE);
+    expect(screen.getByRole('button', { name: '수정하기' })).toBeDisabled();
+
+    await pickPhotos('a.jpg');
+    expect(screen.getByRole('button', { name: '수정하기' })).toBeEnabled();
+    submit();
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/inquiry'));
+    expect(doUpdate).not.toHaveBeenCalled();
+    expect(doSave.mock.calls[0][0]).toMatchObject({
+      inquiryId: 9,
+      existingCount: 0,
+      deletes: [],
+    });
+    expect(mockOpenSuccessSnackbar).toHaveBeenCalledWith(
+      '사진을 저장했습니다.',
+      3000,
+    );
+  });
+
+  it('사진만 저장하다 실패하면 photos 안내를 넘긴다', async () => {
+    doSave.mockResolvedValue(
+      saveResult({ failedUploads: [{ index: 0, error: networkError() }] }),
+    );
+    mockEdit(withPhotos());
+    render(<InquiryForm />);
+    await pickPhotos('a.jpg');
+    submit();
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/inquiry/9', {
+        state: {
+          attachmentNotice: expect.objectContaining({
+            mode: 'photos',
+            title: '사진 1장을 올리지 못했습니다.',
+          }),
+        },
+      }),
+    );
+    expect(doUpdate).not.toHaveBeenCalled();
+  });
+
+  it('사진과 함께 본문도 바꾸면 발생 시각 검사가 다시 제출을 막는다', async () => {
+    mockEdit(
+      withPhotos({
+        category: 'FACILITY',
+        roomId: 2,
+        roomName: '428',
+        occurredAt: daysAgo(31).toISOString(),
+        attachments: [],
+      }),
+    );
+    render(<InquiryForm />);
+    await pickPhotos('a.jpg');
+    typeContent('고친 내용');
+
+    expect(screen.getByRole('button', { name: '수정하기' })).toBeDisabled();
+  });
+
+  it('아무것도 바꾸지 않고 누르면 지금처럼 수정 요청만 보낸다', async () => {
+    mockEdit(withPhotos());
+    render(<InquiryForm />);
+    submit();
+
+    await waitFor(() => expect(doUpdate).toHaveBeenCalledTimes(1));
+    expect(doSave).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('/inquiry');
+  });
+
+  // 본문 변경을 놓치면 수정 요청 없이 사진만 저장되고, 고친 값은 '사진을 저장했습니다.' 뒤에 말없이 사라진다.
+  it.each([
+    [
+      '발생 시각',
+      () =>
+        withPhotos({
+          category: 'FACILITY',
+          roomId: 2,
+          roomName: '428',
+          occurredAt: hoursAgo(24).toISOString(),
+        }),
+      () => {
+        fireEvent.click(screen.getByRole('button', { name: '시간 변경' }));
+        setOccurredAt(localValue(hoursAgo(2)));
+        confirmTime();
+      },
+    ],
+    [
+      '방',
+      () => withPhotos({ category: 'FACILITY', roomId: 2, roomName: '428' }),
+      () => {
+        fireEvent.click(screen.getByRole('button', { name: '방 변경' }));
+        pickRoom('306호');
+      },
+    ],
+    [
+      '유형',
+      () => editInquiry({ attachments: [] }),
+      () => chooseCategory('기타'),
+    ],
+    [
+      '연결할 예약',
+      () => editInquiry({ attachments: [] }),
+      () => {
+        openPicker();
+        pickCard(CARD_B);
+      },
+    ],
+  ])(
+    '%s만 바꾸고 사진을 더해도 수정을 먼저 보내고, 사진 실패는 update 안내다',
+    async (_, makeInquiry, change) => {
+      const order = [];
+      doUpdate.mockImplementation(async () => order.push('update'));
+      doSave.mockImplementation(async () => {
+        order.push('save');
+        return saveResult({
+          failedUploads: [{ index: 0, error: networkError() }],
+        });
+      });
+      mockEdit(makeInquiry());
+      render(<InquiryForm />);
+      change();
+      await pickPhotos('a.jpg');
+      submit();
+
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith('/inquiry/9', {
+          state: {
+            attachmentNotice: expect.objectContaining({
+              mode: 'update',
+              title: '문의는 수정됐지만 사진 1장을 올리지 못했습니다.',
+            }),
+          },
+        }),
+      );
+      expect(order).toEqual(['update', 'save']);
+    },
+  );
+
+  // 포커스 재조회가 사진 API 가 없는 서버의 응답을 가져오면 사진 줄이 사라진다. 줄이던 사진이 남아
+  // 제출을 잠그면 학생은 그 사진을 뺄 수 없다.
+  it('줄이는 도중 대상 문의의 attachments 가 빠지면 담은 사진과 지울 사진을 버리고 본문 수정만 보낸다', async () => {
+    const compress = deferred();
+    compressPhoto.mockReturnValue(compress.promise);
+    mockEdit(withPhotos());
+    const { rerender } = render(<InquiryForm />);
+    fireEvent.click(screen.getByRole('button', { name: '기존 사진 1 지우기' }));
+    await pickPhotos('a.jpg');
+    expect(screen.getByRole('button', { name: '수정하기' })).toBeDisabled();
+
+    useMyInquiries.mockReturnValue({
+      data: [
+        editInquiry({
+          category: 'ETC',
+          reservationId: null,
+          reservationSummary: null,
+        }),
+      ],
+      isPending: false,
+    });
+    rerender(<InquiryForm />);
+    expect(addPhotoButton()).toBeNull();
+    await act(async () => {
+      compress.resolve({ ok: true, blob: new Blob(['a']) });
+    });
+    typeContent('고친 내용');
+    submit();
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/inquiry'));
+    expect(doUpdate).toHaveBeenCalledTimes(1);
+    expect(doSave).not.toHaveBeenCalled();
+  });
+});
+
+describe('InquiryForm 접수 초안', () => {
+  it('사진을 고르면 줄이기 전에 입력과 단계 답을 초안으로 남긴다', async () => {
+    let draftAtCompress;
+    compressPhoto.mockImplementation(async () => {
+      draftAtCompress = JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT_KEY));
+      return { ok: true, blob: new Blob(['x']) };
+    });
+    render(<InquiryForm />);
+    chooseCategory('시설·키오스크 고장');
+    pickRoom('306호');
+    skipTime();
+    skipReservation();
+    typeContent('키오스크 화면이 꺼졌어요');
+    await pickPhotos('a.jpg');
+
+    expect(draftAtCompress).toMatchObject({
+      category: 'FACILITY',
+      content: '키오스크 화면이 꺼졌어요',
+      roomId: 1,
+      occurredAt: '',
+      timeAnswered: true,
+      noReservation: true,
+    });
+  });
+
+  it('초안이 있으면 단계를 답한 상태로 채우고 다시 불러왔다고 알린다', () => {
+    const occurred = localValue(hoursAgo(3));
+    writeDraft({ occurredAt: occurred });
+    render(<InquiryForm />);
+
+    expect(screen.getByRole('combobox', { name: '문의 유형' })).toHaveValue(
+      'FACILITY',
+    );
+    expect(screen.getByText('428호')).toBeInTheDocument();
+    expect(screen.getByText(formatLocalDateTime(occurred))).toBeInTheDocument();
+    expect(
+      within(reservationArea()).getByText(NO_RESERVATION_LABEL),
+    ).toBeInTheDocument();
+    expect(writingBox()).toHaveValue('적던 내용');
+    expect(screen.getByText(DRAFT_RESTORED_MESSAGE)).toBeInTheDocument();
+    expect(sendButton()).toBeEnabled();
+  });
+
+  // 이전 버전이 남긴 초안에는 단계 답이 없다. 시간과 예약 단계를 다시 묻는다.
+  it('단계 답이 없는 초안은 시간 입력칸에 값만 채우고 다시 묻는다', () => {
+    const occurred = localValue(hoursAgo(3));
+    writeDraft({
+      occurredAt: occurred,
+      timeAnswered: undefined,
+      noReservation: undefined,
+    });
+    render(<InquiryForm />);
+
+    expect(
+      screen.getByLabelText(/언제 그랬나요/, { selector: 'input' }),
+    ).toHaveValue(occurred);
+    expect(writingBox()).toHaveValue('적던 내용');
+    expect(sendButton()).toHaveAccessibleDescription(SUBMIT_REASONS.time);
+  });
+
+  it('딥링크로 연 접수는 초안을 쓰지 않는다', () => {
+    writeDraft();
+    mockSearchParamsValue = new URLSearchParams('category=ATTENDANCE');
+    render(<InquiryForm />);
+
+    expect(screen.getByRole('combobox', { name: '문의 유형' })).toHaveValue(
+      'ATTENDANCE',
+    );
+    expect(writingBox()).toBeNull();
+    expect(screen.queryByText(DRAFT_RESTORED_MESSAGE)).toBeNull();
+  });
+
+  // 업로드 중에 탭이 죽어 초안이 되살아나면 같은 문의를 다시 접수하게 된다.
+  it('접수 응답을 받자마자 사진을 올리기 전에 초안을 지운다', async () => {
+    doCreate.mockResolvedValue(CREATED);
+    let draftAtUpload = 'unset';
+    doSave.mockImplementation(async () => {
+      draftAtUpload = sessionStorage.getItem(INQUIRY_DRAFT_KEY);
+      return saveResult({ uploaded: 1 });
+    });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    await pickPhotos('a.jpg');
+    expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).not.toBeNull();
+    submit();
+
+    await waitFor(() => expect(doSave).toHaveBeenCalled());
+    expect(draftAtUpload).toBeNull();
+  });
+
+  it('수정 모드는 초안을 읽지도 쓰지도 않는다', async () => {
+    writeDraft({ content: '다른 문의의 초안' });
+    const before = sessionStorage.getItem(INQUIRY_DRAFT_KEY);
+    mockEdit(editInquiry({ category: 'ETC', attachments: [] }));
+    render(<InquiryForm />);
+
+    expect(writingBox()).toHaveValue('출석이 안 잡혔어요');
+    expect(screen.queryByText(DRAFT_RESTORED_MESSAGE)).toBeNull();
+    await pickPhotos('a.jpg');
+    expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).toBe(before);
   });
 });
