@@ -101,51 +101,56 @@ export const isDisputable = (reservation, now = new Date()) => {
   );
 };
 
-// 예약 목록 카드용 — 날짜는 그룹 제목이 갖는다(시작일로 묶는다). 접근 이름에는 formatReservationTime(날짜 포함)을 쓴다.
-export const formatReservationTimeRange = reservation => {
-  const { startClock, endClock } = reservationTimes(reservation);
-  return `${startClock}~${endClock}`;
+// 문의 화면의 날짜는 모두 '26.11.16 (월)' 한 형식으로 쓴다. 연도를 늘 두 자리로 붙여서 올해와
+// 지난해 예약이 같은 모양으로 보인다. 접근 이름에는 formatReservationTime(날짜 포함)을 그대로 쓴다.
+const shortDate = (day, at) => {
+  const [year, month, date] = day.split('-');
+  return `${year.slice(2)}.${month}.${date} (${weekday.format(at)})`;
 };
 
-export const formatDateHeading = value => {
+export const formatShortDate = value => {
   const at = new Date(value);
-  return `${isoDay.format(at)} (${weekday.format(at)})`;
+  return shortDate(isoDay.format(at), at);
 };
 
-export const groupByDate = list => {
-  const groups = [];
-  list.forEach(reservation => {
-    const key = isoDay.format(new Date(reservation.reservationStartTime));
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) {
-      last.items.push(reservation);
-    } else {
-      groups.push({
-        key,
-        heading: formatDateHeading(reservation.reservationStartTime),
-        items: [reservation],
-      });
-    }
-  });
-  return groups;
+// 예약 목록의 행과 고른 예약 한 줄. '26.11.16 (월) 11:30–12:00'.
+export const formatReservationWhen = reservation => {
+  const { startClock, endClock } = reservationTimes(reservation);
+  return `${formatShortDate(reservation.reservationStartTime)} ${startClock}–${endClock}`;
+};
+
+// datetime-local 값('2026-12-06T14:30')은 학생 기기의 벽시계 시각이다. 시간대를 바꾸지 않고
+// 글자 그대로 읽어 '26.12.06 (일) 14:30' 으로 쓴다.
+export const formatLocalDateTime = value => {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(value ?? '');
+  if (!parts) return '';
+  const [, year, month, date, time] = parts;
+  const at = new Date(`${year}-${month}-${date}T12:00:00+09:00`);
+  return `${shortDate(`${year}-${month}-${date}`, at)} ${time}`;
 };
 
 export const formatInquiryRoom = name => String(name).replace(/호$/, '') + '호';
 
-// 연결 당시의 스냅샷만 남은 예약도 날짜와 호실을 같은 언어로 읽는다.
-// 알려지지 않은 과거 형식은 원문을 보존한다.
-export function inquiryBookingSummary(inquiry) {
+// 수정 화면의 기존 연결 예약. 서버는 연결 당시의 스냅샷 문자열('2026-08-05 10:00~11:00 201-A')만
+// 주므로 그 글자를 읽어 목록 행과 같은 모양(윗줄 날짜와 시간, 아랫줄 호실)으로 나눈다.
+// 알려지지 않은 과거 형식은 when 에 원문을 담고 room 을 비운다.
+export function inquiryBookingParts(inquiry) {
   const saved = linkedReservationLabel(inquiry);
   if (!saved) return null;
   const parts =
     /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})~(\d{2}:\d{2}) (\S+)-[^\s]+( · 취소된 예약)?$/.exec(
       saved,
     );
-  if (!parts) return saved;
+  if (!parts) return { when: saved, room: null };
   const [, day, start, end, room, canceled = ''] = parts;
   const date = new Date(day + 'T12:00:00+09:00');
-  if (Number.isNaN(date.getTime()) || isoDay.format(date) !== day) return saved;
-  return `${formatInquiryRoom(room)} · ${shortDay.format(date)} ${start}–${end}${canceled}`;
+  if (Number.isNaN(date.getTime()) || isoDay.format(date) !== day) {
+    return { when: saved, room: null };
+  }
+  return {
+    when: `${shortDate(day, date)} ${start}–${end}`,
+    room: `${formatInquiryRoom(room)}${canceled}`,
+  };
 }
 
 export const canOpenReservationQr = (reservation, now = Date.now()) =>
