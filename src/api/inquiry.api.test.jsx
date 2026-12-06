@@ -115,7 +115,7 @@ describe.each([
       data: {},
     });
   });
-  it('mutateAsync 는 내 문의 캐시 무효화가 끝난 뒤에 해소된다', async () => {
+  it('mutateAsync 는 문의 내역 캐시 무효화가 끝난 뒤에 해소된다', async () => {
     let finishInvalidate;
     const invalidate = vi
       .spyOn(queryClient, 'invalidateQueries')

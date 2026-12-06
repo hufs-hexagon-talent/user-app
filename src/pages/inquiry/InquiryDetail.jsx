@@ -85,7 +85,8 @@ const InquiryDetail = () => {
         type="button"
         onClick={() => navigate('/inquiry')}
         className="mb-4 inline-flex min-h-[44px] items-center gap-1 text-sm text-gray-600 hover:underline">
-        <ChevronLeft aria-hidden="true" className="h-4 w-4" />내 문의
+        <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+        문의 내역
       </button>
       {children}
     </div>
@@ -175,7 +176,7 @@ const InquiryDetail = () => {
         />
       )}
 
-      {/* 뒤로 링크가 "내 문의"(목록 제목)라 본문 라벨은 "문의 내용" 으로 둔다. "관리자 답변" 과도 짝이 맞다.
+      {/* 뒤로 링크가 "문의 내역"(목록 제목)이라 본문 라벨은 "문의 내용" 으로 둔다. "관리자 답변" 과도 짝이 맞다.
           본문은 답변과 같은 크기의 맨 글이라 어디부터 학생이 쓴 글인지 경계가 없었다. 답변은 회색 면,
           본문은 흰 바탕 테두리 상자로 담아 두 상자를 가른다. 목록은 한 줄 요약이라 그대로 둔다.
           메타 줄(연결 예약·방)은 학생이 고른 값이라 본문 상자와 한 묶음으로 붙인다. 두 상자 사이에

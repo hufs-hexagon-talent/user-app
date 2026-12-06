@@ -223,7 +223,7 @@ describe('InquiryDetail', () => {
     render(<InquiryDetail />);
     fireEvent.click(
       screen.getByRole('button', {
-        name: '내 문의',
+        name: '문의 내역',
       }),
     );
     expect(mockNavigate).toHaveBeenCalledWith('/inquiry');

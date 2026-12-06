@@ -5,7 +5,7 @@ import {
   normalizeReservationSummary,
 } from './reservationView';
 
-// 내 문의 목록·상세의 표시 규칙. 컴포넌트는 그리기만 한다.
+// 문의 내역 목록·상세의 표시 규칙. 컴포넌트는 그리기만 한다.
 
 // 캐시를 쥔 채 재조회만 실패했을 때의 문구. 목록과 상세가 같은 말을 해야 한다.
 export const STALE_MESSAGE = '최신 상태를 못 받아왔습니다.';
