@@ -16,7 +16,7 @@ describe('modalTheme', () => {
     );
   });
 
-  // body 는 pb-0 이라 footer 없는 모달은 자기 래퍼에 하단 여백을 줘야 한다(ReservationPickerModal).
+  // body 는 pb-0 이라 footer 없는 모달은 자기 래퍼에 하단 여백을 줘야 한다.
   it('body.base 의 하단 여백은 0 이다', () => {
     expect(modalTheme.body.base).toBe('flex-1 overflow-auto px-5 pb-0 pt-1');
   });
