@@ -15,13 +15,10 @@ export const qrCandidates = (rows, refused, now) =>
     )
     .sort(byStart);
 
-// QR 이 가리킬 예약. 주소에 예약 번호가 없으면 시작이 가장 이른 예약을 고른다.
+// QR 이 가리킬 예약. 시작이 가장 이른 예약을 고른다.
 // 출석 가능 시간이 열린 예약은 아직 열리지 않은 예약보다 항상 먼저 시작하므로,
 // 열린 예약이 있으면 그 가운데 가장 이른 예약이 되고 없으면 다음 예약이 된다.
-export const qrTarget = (candidates, requestedId) =>
-  requestedId === null
-    ? candidates[0]
-    : candidates.find(row => String(row.reservationId) === requestedId);
+export const qrTarget = candidates => candidates[0];
 
 // QR 위에 보여 줄 예약. 서버는 QR 로 학생을 확인하고, 찍힌 시각에 그 호실에서 출석 가능한
 // 그 학생의 미출석 예약을 모두 출석 처리한다. 그래서 지금 출석 가능 시간이 열린 예약을 모두
