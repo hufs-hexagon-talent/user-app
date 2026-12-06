@@ -31,7 +31,7 @@ describe('QR 이 가리킬 예약', () => {
   it('16:30 에는 앞 예약을 가리키고 앞 예약만 출석된다고 보여 준다', () => {
     const now = T0 + 30 * MIN;
     const candidates = qrCandidates(rows, [], now);
-    const target = qrTarget(candidates, null);
+    const target = qrTarget(candidates);
     expect(target.reservationId).toBe(1);
     expect(qrRows(candidates, target, now)).toEqual([
       { reservation: first, open: true },
@@ -41,7 +41,7 @@ describe('QR 이 가리킬 예약', () => {
   it('16:50 에는 앞 예약을 가리키고 두 예약이 함께 출석된다고 보여 준다', () => {
     const now = T0 + 50 * MIN;
     const candidates = qrCandidates(rows, [], now);
-    const target = qrTarget(candidates, null);
+    const target = qrTarget(candidates);
     expect(target.reservationId).toBe(1);
     expect(qrRows(candidates, target, now).map(r => r.open)).toEqual([
       true,
@@ -51,18 +51,17 @@ describe('QR 이 가리킬 예약', () => {
 
   it('17:01 에는 뒤 예약을 가리킨다', () => {
     const now = T0 + 61 * MIN;
-    const target = qrTarget(qrCandidates(rows, [], now), null);
+    const target = qrTarget(qrCandidates(rows, [], now));
     expect(target.reservationId).toBe(2);
   });
 
   it('서버가 거절한 예약은 고르지 않는다', () => {
     const now = T0 + 50 * MIN;
-    expect(qrTarget(qrCandidates(rows, ['1'], now), null).reservationId).toBe(2);
+    expect(qrTarget(qrCandidates(rows, ['1'], now)).reservationId).toBe(2);
   });
 
-  it('주소의 예약 번호가 열 수 없는 예약이면 고르지 않는다', () => {
-    const now = T0 + 50 * MIN;
-    expect(qrTarget(qrCandidates(rows, [], now), '3')).toBeUndefined();
-    expect(qrTarget(qrCandidates(rows, [], now), '2').reservationId).toBe(2);
+  it('열 수 있는 예약이 없으면 고르지 않는다', () => {
+    const now = T0 + 361 * MIN;
+    expect(qrTarget(qrCandidates(rows, [], now))).toBeUndefined();
   });
 });

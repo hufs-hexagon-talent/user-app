@@ -516,6 +516,9 @@ describe('출석 문의 진입점', () => {
         name: /예약 취소$/,
       }),
     ).toHaveLength(1);
+    // 앞으로의 예약과 이용 중인 예약에도 출석 QR 링크를 두지 않는다. 출석 QR 은 상단 메뉴로만 연다.
+    expect(screen.queryByRole('link', { name: '출석 QR' })).toBeNull();
+    expect(screen.queryByText('출석 QR')).toBeNull();
     expect(screen.getByText('이용 중')).toBeVisible();
     expect(screen.getByText('예약')).toBeVisible();
     expect(screen.getByText('미출석')).toBeVisible();

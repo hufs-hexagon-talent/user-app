@@ -29,7 +29,6 @@ import {
   sortReservationsLatestFirst,
 } from '../inquiry/reservationView';
 import ReservationScanHistory from './ReservationScanHistory';
-import { canOpenReservationQr } from '../inquiry/reservationView';
 import { cancelReservationErrorMessage } from './cancelReservationMessage';
 
 const Check = () => {
@@ -294,14 +293,8 @@ const Check = () => {
                       </Table.Cell>
                       <Table.Cell className="px-2 py-1">
                         {/* 44px 클릭 영역은 유지하고 여백을 줄여 기존 출석 행 높이에 맞춘다. */}
+                        {/* 출석 QR 은 예약마다 열지 않는다. 상단 메뉴의 출석 QR 이 지금 출석할 예약을 골라 연다. */}
                         <div className="flex min-h-[44px] flex-wrap items-center justify-center whitespace-nowrap">
-                          {canOpenReservationQr(reservation) && (
-                            <Link
-                              className="inline-flex items-center min-h-[44px] px-1 font-medium underline"
-                              to={`/otp?reservationId=${reservation.reservationId}&page=${safePage}`}>
-                              출석 QR
-                            </Link>
-                          )}
                           {/* 지난 미출석·처리됨은 문의로, 앞으로의 예약은 삭제로. 삭제 조건은 현행 그대로 —
                             시작 15분 전 체크인으로 VISITED 인데 아직 시작 전인 행이 있다. */}
                           {isDisputable(reservation)
