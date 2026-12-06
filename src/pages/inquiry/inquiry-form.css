@@ -1,124 +1,618 @@
-.inquiry-categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.inquiry-categories label {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid #cbd3db;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  color: #334155;
-  background: #fff;
-}
-.inquiry-categories label:has(input:checked) {
-  border-color: #002d56;
-  background: #f2f6fa;
-  color: #002d56;
-  font-weight: 650;
-  box-shadow: none;
-}
-.inquiry-categories label:focus-within {
-  outline: 2px solid #002d56;
-  outline-offset: 2px;
-}
-.inquiry-categories input {
-  width: 14px;
-  height: 14px;
-  accent-color: #002d56;
-}
-.sub-action {
-  min-height: 44px;
-  padding: 0 8px;
-  color: #153a56;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.sub-action:focus-visible {
-  outline: 2px solid #002d56;
-  outline-offset: 2px;
-}
+/* 문의 작성 화면. 값은 @studyroom/design 의 tokens.css(--sr-*)를 쓴다.
+   단계마다 카드(Panel) 하나를 두고, 마친 단계는 고른 값 한 줄과 '변경'으로 접는다. */
 .inquiry-page {
   max-width: 736px;
   padding-top: 36px;
-  --inquiry-inset: 24px;
+  --panel-pad: 24px;
+  color: var(--sr-color-text-body);
 }
-.selection-fields {
-  min-width: 0;
-}
-.reservation-sheet {
-  background: #f5f6f8;
-  border-radius: 12px;
-}
-.reservation-callout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'kind action' 'booking action';
-  gap: 4px 16px;
+.inquiry-heading {
+  display: flex;
   align-items: center;
-  padding: 20px 24px 0;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 16px;
 }
-.reservation-kind {
-  grid-area: kind;
-  color: #5b6270;
+.inquiry-heading h1 {
+  color: var(--sr-color-text-primary);
+  font-size: var(--sr-font-title-size);
+  line-height: var(--sr-font-title-line-height);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.category-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sr-color-text-body);
+}
+.category-switch select {
+  appearance: none;
+  field-sizing: content;
+  min-height: 44px;
+  padding: 0 26px 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.category-switch select:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 1px;
+}
+.category-switch select:disabled {
+  cursor: default;
+}
+.category-switch:has(select:disabled) svg {
+  visibility: hidden;
+}
+.category-switch svg {
+  position: absolute;
+  right: 4px;
+  pointer-events: none;
+}
+
+/* 카드(Panel)와 카드 머리(PanelHeader) */
+.inquiry-steps {
+  display: grid;
+  gap: 12px;
+}
+.inquiry-panel {
+  min-width: 0;
+  margin: 0;
+  padding: var(--panel-pad);
+  background: var(--sr-color-surface-card);
+  border: 1px solid var(--sr-color-border-default);
+  border-radius: 14px;
+  box-shadow: var(--sr-shadow-card);
+}
+.inquiry-panel:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.panel-head h2 {
+  color: var(--sr-color-text-primary);
+  font-size: var(--sr-font-heading-size);
+  line-height: var(--sr-font-heading-line-height);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.panel-meta {
+  color: var(--sr-color-text-tertiary);
   font-size: 13px;
   line-height: 18px;
 }
-.reservation-identifiers {
-  grid-area: booking;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
-}
-.reservation-identifiers strong {
-  color: #182a3b;
-  font-size: 26px;
-  line-height: 32px;
-  font-weight: 700;
-  white-space: nowrap;
+.panel-count {
+  margin-left: auto;
+  color: var(--sr-color-text-tertiary);
+  font-size: 13px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
-.room-suffix {
-  margin-left: 2px;
-  font-size: 17px;
-  font-weight: 600;
-}
-.reservation-when {
+.panel-actions {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 8px;
-  color: #344251;
+  align-items: center;
+  margin: -8px -8px -8px auto;
+}
+/* 카드 머리의 link 모양 버튼. 글자는 짧고 누르는 면은 44px 이다. */
+.panel-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sr-color-brand);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel-action:disabled {
+  color: var(--sr-color-text-disabled);
+  cursor: default;
+}
+.panel-action:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+.panel-head + * {
+  margin-top: 12px;
+}
+.info-tip {
+  display: inline-flex;
+  margin: -6px -6px -6px -2px;
+}
+.info-tip-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sr-color-text-tertiary);
+  cursor: pointer;
+}
+.info-tip-button:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+
+/* 고르는 목록(ListRow). 행마다 위에 subtle 선을 긋고, 카드 안쪽 여백까지 꽉 채운다. */
+.choice-list {
+  list-style: none;
+  margin: 0 calc(var(--panel-pad) * -1);
+  padding: 0;
+}
+.choice-list > li {
+  border-top: 1px solid var(--sr-color-border-subtle);
+}
+.choice-list.flush-top > li:first-child {
+  border-top: 0;
+}
+.choice-list.is-separate {
+  border-top: 1px solid var(--sr-color-border-default);
+}
+.choice-list.is-separate > li:first-child {
+  border-top: 0;
+}
+.choice-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px var(--panel-pad);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.choice-row[aria-pressed='true'],
+.choice-row:has(input:checked) {
+  background: var(--sr-color-surface-selected);
+}
+.choice-row:focus-visible,
+.choice-row:has(input:focus-visible) {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+.choice-row:disabled,
+fieldset:disabled .choice-row {
+  cursor: default;
+}
+/* 라디오 모양. 고르면 테두리가 두꺼워져 가운데가 채워지므로 색 없이도 고른 행을 알 수 있다. */
+.choice-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #8a9099;
+  background: var(--sr-color-surface-card);
+}
+.choice-row[aria-pressed='true'] .choice-mark,
+.choice-row:has(input:checked) .choice-mark {
+  border: 5px solid var(--sr-color-brand);
+}
+.choice-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.choice-line {
+  color: var(--sr-color-text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.choice-sub {
+  color: var(--sr-color-text-tertiary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.choice-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--sr-color-text-body);
   font-size: 15px;
   line-height: 22px;
+}
+/* 상태는 색 글자로만 쓴다(StatusText). */
+.choice-state {
+  flex: none;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.choice-state.is-danger {
+  color: var(--sr-color-status-danger);
+}
+.choice-state.is-success {
+  color: var(--sr-color-status-success);
+}
+.choice-state.is-neutral {
+  color: var(--sr-color-text-tertiary);
+}
+.choice-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: calc(100% + var(--panel-pad) * 2);
+  min-height: 44px;
+  margin: 0 calc(var(--panel-pad) * -1);
+  border: 0;
+  border-top: 1px solid var(--sr-color-border-subtle);
+  background: transparent;
+  color: var(--sr-color-brand);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.choice-more:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+.choice-note {
+  padding: 2px 0 10px;
+  color: var(--sr-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  word-break: keep-all;
+}
+.choice-stale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--sr-color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.choice-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sr-color-brand);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.choice-link:disabled {
+  color: var(--sr-color-text-disabled);
+  cursor: default;
+}
+.choice-link:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+
+/* 접힌 단계: 고른 값 한 줄 */
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.picked .choice-line {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.picked .choice-text {
   font-variant-numeric: tabular-nums;
 }
-.reservation-when time,
-.reservation-when > span:first-child {
-  white-space: nowrap;
+/* 카드 안의 한 겹 면(Inset). 출석 과정이 들어간다. */
+.inquiry-inset {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: var(--sr-color-surface-subtle);
+  border-radius: 8px;
 }
-.reservation-actions {
-  grid-area: action;
+.inquiry-inset > .attendance-callout {
+  margin: 0;
+  padding: 0;
+}
+.inquiry-inset .attendance-callout h2 {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* 방 고르기 */
+.room-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.room-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--sr-color-border-control);
+  border-radius: 8px;
+  background: var(--sr-color-surface-card);
+  color: var(--sr-color-text-body);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.room-option[aria-pressed='true'] {
+  border-color: var(--sr-color-brand);
+  background: var(--sr-color-surface-selected);
+  color: var(--sr-color-brand);
+}
+.room-option:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+.panel-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 4px 12px;
+  background: var(--sr-color-surface-subtle);
+  border-radius: 8px;
+  color: var(--sr-color-text-body);
+  font-size: 14px;
+  line-height: 20px;
+  word-break: keep-all;
+}
+.panel-status {
+  margin-bottom: 8px;
+  color: var(--sr-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  word-break: keep-all;
+}
+
+/* 시간 입력 */
+.time-input {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sr-color-border-control);
+  border-radius: 8px;
+  background: var(--sr-color-surface-card);
+  color: var(--sr-color-text-primary);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+}
+.time-input:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+.time-input[aria-invalid='true'] {
+  border-color: var(--sr-color-status-danger);
+}
+.field-error {
+  margin-top: 6px;
+  color: var(--sr-color-status-danger);
+  font-size: 13px;
+  line-height: 18px;
+}
+.panel-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 버튼: primary, secondary. 휴대폰에서 누르는 버튼이라 높이 44 */
+.form-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+.form-button.is-primary {
+  background: var(--sr-color-brand);
+  color: var(--sr-color-inverse-text-primary);
+}
+.form-button.is-secondary {
+  background: var(--sr-color-surface-card);
+  border-color: var(--sr-color-border-control);
+  color: var(--sr-color-text-body);
+}
+.form-button:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+
+/* 문의 내용 */
+.inquiry-writing:has(textarea:focus) {
+  border-color: var(--sr-color-brand);
+  outline: 1px solid var(--sr-color-brand);
+  outline-offset: -1px;
+}
+.inquiry-writing textarea {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  margin-top: 8px;
+  padding: 0;
+  field-sizing: content;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  resize: none;
+  color: var(--sr-color-text-primary);
+  font-size: var(--sr-font-prose-size);
+  line-height: var(--sr-font-prose-line-height);
+  outline: none;
+}
+.inquiry-writing textarea:focus {
+  box-shadow: none;
+}
+.inquiry-writing textarea::placeholder {
+  color: #66717d;
+}
+.editor-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 16px;
 }
-.reservation-actions button {
-  min-width: 44px;
+.submit-reason {
+  margin-right: auto;
+  color: var(--sr-color-text-tertiary);
+  font-size: 13px;
+  line-height: 18px;
 }
-.reservation-sheet > .attendance-callout {
-  margin: 0;
-  padding: 20px 24px 16px;
+.new-inquiry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 8px;
+  color: var(--sr-color-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+  line-height: 18px;
 }
+.editor-actions .new-inquiry:first-child {
+  margin-right: auto;
+}
+.new-inquiry:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+.inquiry-submit {
+  min-width: 120px;
+}
+.inquiry-submit:disabled {
+  background: var(--sr-color-surface-disabled);
+  color: #656d77;
+  cursor: default;
+}
+.inquiry-submit[aria-disabled='true'] {
+  cursor: default;
+}
+.inquiry-submit[data-state='done'] {
+  background: var(--sr-color-status-success);
+  color: var(--sr-color-inverse-text-primary);
+}
+.send-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #7892a9;
+  border-top-color: white;
+  animation: send-turn 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .send-spinner {
+    animation: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .choice-row:hover {
+    background: var(--sr-color-surface-hover);
+  }
+  .choice-row[aria-pressed='true']:hover,
+  .choice-row:has(input:checked):hover {
+    background: var(--sr-color-surface-selected);
+  }
+  fieldset:disabled .choice-row:hover {
+    background: transparent;
+  }
+  .panel-action:enabled:hover,
+  .choice-more:hover,
+  .choice-link:enabled:hover {
+    text-decoration: underline;
+  }
+  .room-option:hover {
+    background: var(--sr-color-surface-subtle);
+  }
+  .room-option[aria-pressed='true']:hover {
+    background: var(--sr-color-surface-selected);
+  }
+  .form-button.is-primary:not(:disabled):not([aria-disabled='true']):hover {
+    background: var(--sr-color-brand-hover);
+  }
+  .form-button.is-secondary:hover {
+    background: var(--sr-color-surface-subtle);
+    border-color: var(--sr-color-border-strong);
+  }
+  .new-inquiry:hover {
+    color: var(--sr-color-brand);
+  }
+  .category-switch select:enabled:hover {
+    background: var(--sr-color-surface-subtle);
+  }
+}
+@media (max-width: 719.95px) {
+  .inquiry-page {
+    padding-top: 20px;
+    --panel-pad: 16px;
+  }
+  .inquiry-heading {
+    margin-bottom: 4px;
+  }
+  .inquiry-heading h1 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .time-input {
+    max-width: none;
+  }
+}
+
+/* 출석 과정(AttendanceProcess). 내용은 바꾸지 않고 Inset 안에 들어가도록 여백만 맞춘다. */
 .attendance-callout h2 {
   color: #182a3b;
   font-size: 17px;
@@ -171,23 +665,6 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.reservation-actions .sub-action {
-  min-height: 44px;
-  padding: 0 8px;
-  margin-right: 0;
-  border: 0;
-  border-radius: 8px;
-  color: #344251;
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: #959da7;
-  text-underline-offset: 4px;
-}
-.reservation-actions .sub-action:disabled {
-  color: #676d77;
-  text-decoration: none;
-}
 .history-toggle {
   display: inline-flex;
   align-items: center;
@@ -206,8 +683,7 @@
 .history-toggle[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
-.history-toggle:focus-visible,
-.inquiry-submit:focus-visible {
+.history-toggle:focus-visible {
   outline: 2px solid #002d56;
   outline-offset: 2px;
 }
@@ -246,185 +722,6 @@
   color: #5b6270;
   font-size: 13px;
 }
-.inquiry-page .space-y-4 > .inquiry-writing {
-  margin-top: 24px;
-  padding: 0;
-  background: #fff;
-  border: 1px solid #a2afbd;
-  border-radius: 12px;
-}
-.writing-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  padding: 18px var(--inquiry-inset) 0;
-}
-.writing-heading label {
-  font-size: 17px;
-  line-height: 24px;
-  font-weight: 700;
-  color: #182a3b;
-}
-.required-mark {
-  font-size: 12px;
-  line-height: 16px;
-  color: #676d77;
-}
-.editor-count {
-  margin-left: auto;
-  font-size: 13px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: #5b6270;
-}
-.inquiry-editor textarea {
-  display: block;
-  width: 100%;
-  min-height: 132px;
-  field-sizing: content;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 16px var(--inquiry-inset);
-  box-shadow: none;
-  resize: none;
-  color: #151a22;
-  font-size: 16px;
-  line-height: 24px;
-  outline: none;
-}
-.inquiry-editor textarea::placeholder {
-  color: #66717d;
-}
-.editor-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0 var(--inquiry-inset) 16px;
-}
-.new-inquiry {
-  border-radius: 8px;
-  color: #465564;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  font-size: 13px;
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
-}
-.new-inquiry:focus-visible {
-  outline: 2px solid #002d56;
-  outline-offset: 2px;
-}
-#content-warning {
-  margin-right: auto;
-  font-size: 13px;
-  color: #b42318;
-}
-.inquiry-submit {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 120px;
-  height: 44px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 8px;
-  background: #002d56;
-  color: #fff;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 600;
-}
-.inquiry-submit:disabled {
-  background: #e8eaee;
-  color: #656d77;
-  cursor: default;
-}
-.inquiry-submit[aria-disabled='true'] {
-  cursor: default;
-}
-.inquiry-submit[data-state='done'] {
-  background: #1b7a4c;
-  color: white;
-}
-.send-spinner {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid #7892a9;
-  border-top-color: white;
-  animation: send-turn 0.8s linear infinite;
-}
-.inquiry-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  min-height: 44px;
-}
-.inquiry-heading h1 {
-  color: #182a3b;
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-.category-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  color: #344251;
-}
-.category-switch select {
-  appearance: none;
-  field-sizing: content;
-  min-height: 44px;
-  padding: 0 26px 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.category-switch select:focus-visible {
-  outline: 2px solid #002d56;
-  outline-offset: 1px;
-}
-.category-switch select:disabled {
-  cursor: default;
-}
-.category-switch:has(select:disabled) svg {
-  visibility: hidden;
-}
-.category-switch svg {
-  position: absolute;
-  right: 4px;
-  pointer-events: none;
-}
-.facility-fields {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-  margin-bottom: 20px;
-}
-.facility-fields input[type='datetime-local'] {
-  min-height: 44px;
-  max-width: 280px;
-}
-.reservation-actions .sub-action:last-child {
-  margin-right: -8px;
-}
 .attendance-result,
 .history-toggle {
   white-space: nowrap;
@@ -438,10 +735,6 @@
 }
 .attendance-callout:has(.attendance-body[hidden]) > :first-child {
   margin-bottom: 0;
-}
-.inquiry-writing:has(textarea:focus) {
-  outline: 2px solid #002d56;
-  outline-offset: -1px;
 }
 .attendance-header,
 .attendance-actions {
@@ -465,25 +758,6 @@
   border-radius: 6px;
   color: #344251;
 }
-.inquiry-submit[data-state='pending'] {
-  background: #002d56;
-  color: white;
-}
-.editor-actions .new-inquiry:first-child {
-  margin-right: auto;
-}
-.snapshot-booking {
-  padding: 12px 16px;
-  margin-bottom: 8px;
-  background: #f5f6f8;
-  border-radius: 8px;
-  font-size: 14px;
-}
-.snapshot-booking p + p {
-  margin-top: 4px;
-  font-size: 13px;
-  color: #5b6270;
-}
 .record-refresh:focus-visible {
   outline: 2px solid #002d56;
   outline-offset: 1px;
@@ -493,25 +767,9 @@
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .send-spinner {
-    animation: none;
-  }
-}
 @media (hover: hover) and (pointer: fine) {
-  .reservation-actions .sub-action:enabled:hover,
-  .new-inquiry:hover {
-    color: #002d56;
-    text-decoration-color: currentColor;
-  }
   .history-toggle:hover {
     background: #f1f4f7;
-  }
-  .inquiry-submit:not([aria-disabled='true']):hover {
-    background: #003b70;
-  }
-  .category-switch select:enabled:hover {
-    background: #f3f5f7;
   }
 }
 @media (min-width: 720px) {
@@ -532,29 +790,6 @@
   }
 }
 @media (max-width: 719.95px) {
-  .inquiry-page {
-    padding-top: 24px;
-    --inquiry-inset: 16px;
-  }
-  .reservation-callout {
-    padding: 8px 16px 0;
-    gap: 0 8px;
-    grid-template-areas: 'kind action' 'booking booking';
-  }
-  .reservation-identifiers {
-    gap: 4px 12px;
-  }
-  .reservation-identifiers strong {
-    font-size: 24px;
-    line-height: 32px;
-  }
-  .reservation-when {
-    gap: 0 8px;
-    font-size: 14px;
-  }
-  .reservation-sheet > .attendance-callout {
-    padding: 12px 16px 16px;
-  }
   .attendance-callout > :first-child {
     margin-bottom: 0;
   }
@@ -603,45 +838,16 @@
     padding: 0;
     margin: 0;
   }
-  .reservation-actions .sub-action,
-  .history-toggle,
-  .inquiry-submit {
+  .history-toggle {
     min-height: 44px;
-  }
-  .inquiry-editor textarea {
-    min-height: 120px;
-  }
-  .new-inquiry {
-    min-height: 44px;
-  }
-  .inquiry-page .space-y-4 > .inquiry-writing {
-    margin-top: 20px;
   }
   .event-history li,
   .record-note {
     grid-template-columns: 99px minmax(0, 1fr);
     gap: 12px;
   }
-  .inquiry-heading {
-    margin-bottom: 12px;
-  }
-  .inquiry-heading h1 {
-    font-size: 25px;
-  }
-  .writing-heading {
-    padding-top: 16px;
-  }
 }
 @media (max-width: 359px) {
-  .reservation-identifiers {
-    column-gap: 8px;
-  }
-  .reservation-identifiers strong {
-    font-size: 22px;
-  }
-  .reservation-when {
-    gap: 0 4px;
-  }
   .attendance-callout h2 {
     font-size: 16px;
     white-space: nowrap;
