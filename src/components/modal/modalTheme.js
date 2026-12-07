@@ -1,4 +1,4 @@
-// 앱 공용 flowbite Modal 테마. 예약 확인 모달(RoomPage)과 예약 선택 모달(ReservationPickerModal)이 같이 쓴다.
+// 앱 공용 flowbite Modal 테마. 예약 확인 모달(RoomPage)이 쓴다. 새 모달도 이 테마를 쓴다.
 // flowbite Modal 의 기본 테마(node_modules/flowbite-react/dist/esm/components/Modal/theme.mjs)에서
 // 껍데기(반경·그림자·여백·구분선 제거·배경 블러)를 "타임레일" 디자인 값으로 바꾼다. 본문은 순수
 // 시각 요소라 테마가 아니라 이 테마를 쓰는 쪽 JSX 로 직접 짠다.

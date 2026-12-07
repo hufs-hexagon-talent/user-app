@@ -1,10 +1,11 @@
 import {
   CANCELED_RESERVATION_SUFFIX,
-  formatDateHeading,
+  formatLocalDateTime,
   formatReservationTime,
-  formatReservationTimeRange,
+  formatReservationWhen,
   formatRoom,
-  groupByDate,
+  formatShortDate,
+  inquiryBookingParts,
   isDisputable,
   linkedReservationLabel,
   normalizeReservationSummary,
@@ -105,34 +106,49 @@ describe('isDisputable', () => {
   });
 });
 
-describe('formatReservationTimeRange / formatDateHeading / groupByDate', () => {
-  it('카드의 시각은 날짜 없이, 그룹 제목은 연도와 요일과 함께', () => {
-    expect(formatReservationTimeRange(reservation())).toBe('10:00~11:00');
-    expect(formatDateHeading('2026-09-05T10:00:00')).toBe('2026-09-05 (토)');
+describe('문의 화면 날짜 표기', () => {
+  it('날짜는 두 자리 연도와 요일로 쓴다', () => {
+    expect(formatShortDate('2026-09-05T10:00:00')).toBe('26.09.05 (토)');
+    expect(formatShortDate('2025-05-24T17:00:00+09:00')).toBe('25.05.24 (토)');
   });
 
-  it('같은 날짜끼리 묶고 입력 순서를 지킨다', () => {
-    const groups = groupByDate([
-      reservation({
-        reservationId: 3,
-        reservationStartTime: '2026-09-06T14:00:00',
-      }),
-      reservation({
-        reservationId: 2,
-        reservationStartTime: '2026-09-05T15:00:00',
-      }),
-      reservation({
-        reservationId: 1,
-        reservationStartTime: '2026-09-05T10:00:00',
-      }),
-    ]);
+  it('예약 행은 날짜 뒤에 시작과 끝 시각을 붙인다', () => {
+    expect(formatReservationWhen(reservation())).toBe(
+      '26.09.05 (토) 10:00–11:00',
+    );
+  });
 
-    expect(groups.map(g => g.heading)).toEqual([
-      '2026-09-06 (일)',
-      '2026-09-05 (토)',
-    ]);
-    expect(groups[1].items.map(r => r.reservationId)).toEqual([2, 1]);
-    expect(groupByDate([])).toEqual([]);
+  it('발생 시각 입력값은 시간대를 바꾸지 않고 글자 그대로 읽는다', () => {
+    expect(formatLocalDateTime('2026-12-06T14:30')).toBe('26.12.06 (일) 14:30');
+    expect(formatLocalDateTime('')).toBe('');
+    expect(formatLocalDateTime(null)).toBe('');
+  });
+
+  it('기존 연결 스냅샷을 날짜와 호실 두 줄로 나눈다', () => {
+    expect(
+      inquiryBookingParts({
+        reservationId: 10,
+        reservationSummary: '2026-08-05 10:00~11:00 201-A',
+      }),
+    ).toEqual({ when: '26.08.05 (수) 10:00–11:00', room: '201호' });
+    expect(
+      inquiryBookingParts({
+        reservationId: null,
+        reservationSummary: '2026-08-05 10:00~11:00 201-A',
+      }),
+    ).toEqual({
+      when: '26.08.05 (수) 10:00–11:00',
+      room: `201호${CANCELED_RESERVATION_SUFFIX}`,
+    });
+  });
+
+  it('모르는 형식의 스냅샷은 원문을 남기고, 스냅샷이 없으면 null 이다', () => {
+    expect(
+      inquiryBookingParts({ reservationId: 10, reservationSummary: '옛 형식' }),
+    ).toEqual({ when: '옛 형식', room: null });
+    expect(
+      inquiryBookingParts({ reservationId: 10, reservationSummary: null }),
+    ).toBeNull();
   });
 });
 
@@ -257,15 +273,12 @@ describe('자정 표기', () => {
     expect(formatReservationTime(nextDayEnd)).not.toMatch(/익일|전날/);
   });
 
-  // 피커 카드는 날짜를 그룹 제목(시작일)으로 보인다
-  it('피커 카드의 시각도 같은 표기다', () => {
-    expect(formatReservationTimeRange(midnightEnd)).toBe('23:30~24:00');
-    expect(formatReservationTimeRange(nextDayEnd)).toBe('23:00~01:00');
-    expect(formatReservationTimeRange(nextDayEnd)).not.toMatch(/익일|전날/);
-  });
-
-  it('자정을 넘는 예약은 시작일 묶음에 든다', () => {
-    const groups = groupByDate([nextDayEnd]);
-    expect(groups.map(g => g.key)).toEqual(['2026-10-20']);
+  // 예약 행도 날짜는 시작일이고 끝은 같은 표기다
+  it('예약 행의 시각도 같은 표기다', () => {
+    expect(formatReservationWhen(midnightEnd)).toBe(
+      '26.10.20 (화) 23:30–24:00',
+    );
+    expect(formatReservationWhen(nextDayEnd)).toBe('26.10.20 (화) 23:00–01:00');
+    expect(formatReservationWhen(nextDayEnd)).not.toMatch(/익일|전날/);
   });
 });

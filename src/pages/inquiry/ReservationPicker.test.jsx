@@ -1,18 +1,15 @@
 import { vi } from 'vitest';
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { modalTheme } from '../../components/modal/modalTheme';
-import ReservationPickerModal, {
-  DISPUTABLE_SECTION_TITLE,
+import { fireEvent, render, screen } from '@testing-library/react';
+import ReservationPicker, {
   INITIAL_LIMIT,
   MORE_STEP,
-  OTHER_SECTION_TITLE,
   PICKER_EMPTY_MESSAGE,
   PICKER_ERROR_MESSAGE,
   PICKER_LOADING_MESSAGE,
   PICKER_NO_DISPUTABLE_MESSAGE,
   PICKER_STALE_MESSAGE,
-} from './ReservationPickerModal';
+} from './ReservationPicker';
 
 // 종료가 과거인 NOT_VISITED = 미출석(이의 대상), 미래 = 예약(대상 아님).
 const NOSHOW = {
@@ -54,8 +51,6 @@ const NAME_VISITED = '2026-08-05 13:00~14:00 306호 출석';
 const NAME_UPCOMING = '2099-01-01 10:00~11:00 306호 예약';
 const renderPicker = (over = {}) => {
   const props = {
-    show: true,
-    onClose: vi.fn(),
     onPick: vi.fn(),
     selectedId: null,
     reservations: ALL,
@@ -65,7 +60,7 @@ const renderPicker = (over = {}) => {
     category: 'ATTENDANCE',
     ...over,
   };
-  const utils = render(<ReservationPickerModal {...props} />);
+  const utils = render(<ReservationPicker {...props} />);
   return {
     ...utils,
     props,
@@ -84,34 +79,26 @@ const selectedCards = () =>
   cardButtons().filter(
     button => button.getAttribute('aria-pressed') === 'true',
   );
-describe('ReservationPickerModal 기본', () => {
-  it('열리면 dialog 에 공용 테마가 적용되고 제목이 하나다', () => {
+describe('ReservationPicker 기본', () => {
+  // 학생이 창을 열지 않고 내용부터 쓰던 문제 때문에 목록을 폼 안에 바로 그린다.
+  it('창을 띄우지 않고 목록을 바로 그린다', () => {
     renderPicker();
-    const dialog = screen.getByRole('dialog');
-    expect(dialog.className.split(/\s+/).filter(Boolean).sort()).toEqual(
-      [
-        ...modalTheme.content.base.split(/\s+/),
-        ...modalTheme.root.sizes['2xl'].split(/\s+/),
-      ]
-        .filter(Boolean)
-        .sort(),
-    );
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
-      within(dialog).getByRole('heading', {
-        name: '예약 선택',
+      screen.getByRole('button', {
+        name: NAME_NOSHOW,
       }),
     ).toBeInTheDocument();
-    expect(dialog.querySelector('.pb-5')).not.toBeNull();
   });
-  it('열릴 때 refetch 를 한 번 부르고, 닫혀 있으면 부르지 않는다', () => {
-    const { props, rerender } = renderPicker({
-      show: false,
-    });
-    expect(props.refetch).not.toHaveBeenCalled();
-    rerender(<ReservationPickerModal {...props} show />);
+  it('마운트할 때 refetch 를 한 번 부르고, 다시 그려도 더 부르지 않는다', () => {
+    const { props, rerender } = renderPicker();
+    expect(props.refetch).toHaveBeenCalledTimes(1);
+    rerender(
+      <ReservationPicker {...props} selectedId={NOSHOW.reservationId} />,
+    );
     expect(props.refetch).toHaveBeenCalledTimes(1);
   });
-  it('카드를 누르면 onPick 뒤 onClose 가 불린다', () => {
+  it('카드를 누르면 그 예약으로 onPick 이 불린다', () => {
     const { props } = renderPicker();
     fireEvent.click(
       screen.getByRole('button', {
@@ -119,41 +106,55 @@ describe('ReservationPickerModal 기본', () => {
       }),
     );
     expect(props.onPick).toHaveBeenCalledWith(NOSHOW);
-    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
-  it('selectedId 와 같은 카드만 aria-pressed 와 선택됨 표시를 갖는다', () => {
+  // 고른 행은 aria-pressed 로 낭독하고, 화면에서는 CSS 가 원을 채우고 바탕색을 깐다.
+  it('selectedId 와 같은 행만 aria-pressed 를 갖는다', () => {
     renderPicker({
       selectedId: PROCESSED.reservationId,
     });
     const [pressed, ...rest] = selectedCards();
     expect(rest).toHaveLength(0);
     expect(pressed).toHaveAccessibleName(NAME_PROCESSED);
-    expect(screen.getByText('선택됨').closest('li')).toBe(
-      pressed.closest('li'),
-    );
+    expect(screen.queryByText('선택됨')).toBeNull();
   });
-  it('닫혀 있으면 아무것도 그리지 않는다', () => {
-    renderPicker({
-      show: false,
+  // "예약 변경" 을 눌러 목록을 다시 펼치면 누른 버튼이 사라진다. 포커스를 첫 카드로 옮긴다.
+  it('focusFirstCard 를 주면 첫 카드로 포커스가 가고, 주지 않으면 옮기지 않는다', () => {
+    const { unmount } = renderPicker({
+      focusFirstCard: true,
     });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(cardButtons()[0]).toHaveFocus();
+    unmount();
+    renderPicker();
+    expect(document.body).toHaveFocus();
+  });
+  it('불러오는 중에 펼친 목록은 나중에 카드가 생겨도 포커스를 가져가지 않는다', () => {
+    const outside = document.createElement('textarea');
+    document.body.appendChild(outside);
+    const { props, rerender } = renderPicker({
+      reservations: undefined,
+      isPending: true,
+      focusFirstCard: true,
+    });
+    outside.focus();
+    rerender(
+      <ReservationPicker {...props} reservations={ALL} isPending={false} />,
+    );
+    expect(outside).toHaveFocus();
+    outside.remove();
   });
 });
-describe('ReservationPickerModal 구획', () => {
+describe('ReservationPicker 순서', () => {
   // 필터로 좁히면 "내 예약이 없어졌다" 로 오독하고, 기본값이 언제 뒤집히는지도 알 수 없다.
-  // 숨기지 않고 위로 올린다 — 노쇼는 4회면 차단이라 이 구획은 사실상 한 자릿수다.
-  it('출석 유형은 문제 있는 예약을 맨 위 구획으로 올리고 나머지도 함께 보여준다', () => {
+  // 숨기지 않고 위로 올린다. 구획 제목은 두지 않는다 — 상태 글자(미출석)가 같은 말을 한다.
+  it('출석 유형은 문제 있는 예약을 맨 위로 올리고 나머지도 함께 보여준다', () => {
     renderPicker();
-    expect(
-      screen.getByRole('heading', {
-        name: `${DISPUTABLE_SECTION_TITLE} 2건`,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', {
-        name: OTHER_SECTION_TITLE,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.queryAllByRole('heading')).toHaveLength(0);
+    expect(cardButtons().map(b => b.getAttribute('aria-label'))).toEqual([
+      NAME_NOSHOW,
+      NAME_PROCESSED,
+      NAME_UPCOMING,
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
     expect(cardButtons().map(b => b.getAttribute('aria-label'))).toEqual([
       NAME_NOSHOW,
       NAME_PROCESSED,
@@ -180,46 +181,29 @@ describe('ReservationPickerModal 구획', () => {
     ).toBeNull();
   });
 
-  // 기타 문의는 출석과 무관하다. 출석 구획이 뜨면 그냥 노이즈다.
-  it('기타 유형과 유형 없음은 구획 없이 날짜 그룹만 그린다', () => {
+  // 기타 문의는 출석과 무관하다. 미출석을 위로 올리지 않고 최신순 그대로 보인다.
+  it('기타 유형과 유형 없음은 최신순 그대로 그린다', () => {
     const { unmount } = renderPicker({
       category: 'ETC',
     });
-    expect(
-      screen.queryByRole('heading', {
-        name: new RegExp(DISPUTABLE_SECTION_TITLE),
-      }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole('heading', {
-        name: OTHER_SECTION_TITLE,
-      }),
-    ).toBeNull();
-    expect(cardButtons()).toHaveLength(4);
+    expect(cardButtons().map(b => b.getAttribute('aria-label'))).toEqual([
+      NAME_UPCOMING,
+      NAME_VISITED,
+      NAME_NOSHOW,
+    ]);
     unmount();
     renderPicker({
       category: undefined,
     });
-    expect(
-      screen.queryByRole('heading', {
-        name: new RegExp(DISPUTABLE_SECTION_TITLE),
-      }),
-    ).toBeNull();
+    expect(cardButtons()[0]).toHaveAccessibleName(NAME_UPCOMING);
   });
   it('출석 유형이어도 대상이 0건이면 구획 없이 안내만 보인다', () => {
     const { props } = renderPicker({
       reservations: [VISITED, UPCOMING],
     });
     expect(screen.getByText(PICKER_NO_DISPUTABLE_MESSAGE)).toBeInTheDocument();
-    expect(
-      screen.getByText('아래 예약 중 문의할 내역을 선택해 주세요.'),
-    ).toBeVisible();
+    expect(screen.queryByText(/아래 예약 중/)).toBeNull();
     expect(screen.queryByText(PICKER_EMPTY_MESSAGE)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', {
-        name: new RegExp(DISPUTABLE_SECTION_TITLE),
-      }),
-    ).toBeNull();
     expect(cardButtons()).toHaveLength(2);
     expect(
       screen.getByRole('button', {
@@ -237,7 +221,6 @@ describe('ReservationPickerModal 구획', () => {
       }),
     );
     expect(props.onPick).toHaveBeenCalledWith(VISITED);
-    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   // 수정 모드에서 출석한 예약이 연결된 문의를 열어도 선택 카드가 그대로 보여야 한다.
@@ -247,67 +230,21 @@ describe('ReservationPickerModal 구획', () => {
     });
     expect(selectedCards()[0]).toHaveAccessibleName(NAME_VISITED);
   });
-
-  // 모달 제목이 h3(flowbite 기본값)이다. 구획이 h4, 그 안의 날짜가 h5 여야 단계를 안 건너뛴다.
-  it('구획이 있으면 날짜 제목이 구획 제목보다 한 단계 아래다', () => {
-    const { unmount } = renderPicker();
-    expect(
-      screen.getByRole('heading', {
-        name: `${DISPUTABLE_SECTION_TITLE} 2건`,
-        level: 4,
-      }),
-    ).toBeInTheDocument();
-    // 08-05 는 미출석(구획 1)과 출석(구획 2)에 하나씩 있어 날짜 제목도 둘이다.
-    expect(
-      screen.getAllByRole('heading', {
-        name: '2026-08-05 (수)',
-        level: 5,
-      }),
-    ).toHaveLength(2);
-    unmount();
-    renderPicker({
-      category: 'ETC',
-    });
-    expect(
-      screen.getByRole('heading', {
-        name: '2026-08-05 (수)',
-        level: 4,
-      }),
-    ).toBeInTheDocument();
-  });
 });
-describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
-  it('날짜별 제목 아래 카드가 묶이고, 카드에는 시각만·접근 이름에는 날짜까지 있다', () => {
+describe('ReservationPicker 행과 더 보기', () => {
+  // 화면은 '26.08.05 (수)' 처럼 짧게 쓰고, 낭독은 연도까지 읽히는 형식으로 둔다.
+  it('행에는 짧은 날짜와 시각, 호실, 상태가 있고 접근 이름에는 연도가 있다', () => {
     renderPicker({
       category: 'ETC',
     });
-    expect(
-      screen.getByRole('heading', {
-        name: '2026-08-05 (수)',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', {
-        name: '2026-08-04 (화)',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', {
-        name: '2099-01-01 (목)',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: NAME_UPCOMING,
-      }),
-    ).toHaveTextContent('10:00~11:00');
-    expect(
-      screen.getByRole('button', {
-        name: NAME_UPCOMING,
-      }),
-    ).not.toHaveTextContent('2099-01-01');
+    const upcoming = screen.getByRole('button', { name: NAME_UPCOMING });
+    expect(upcoming).toHaveTextContent('99.01.01 (목) 10:00–11:00');
+    expect(upcoming).toHaveTextContent('306호');
+    expect(upcoming).toHaveTextContent('예약');
+    expect(upcoming).not.toHaveTextContent('2099-01-01');
+    expect(screen.queryAllByRole('heading')).toHaveLength(0);
   });
-  it('처음 여섯 건만 보이고 더 보기로 여섯 건씩 늘어난다', () => {
+  it('처음 세 건만 보이고 더 보기로 여섯 건씩 늘어난다', () => {
     const many = Array.from(
       {
         length: 17,
@@ -324,19 +261,22 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
       category: 'ATTENDANCE',
     });
     expect(screen.getByText(PICKER_NO_DISPUTABLE_MESSAGE)).toBeVisible();
-    expect(
-      screen.getByText('아래 예약 중 문의할 내역을 선택해 주세요.'),
-    ).toBeVisible();
     expect(cardButtons()).toHaveLength(INITIAL_LIMIT);
     fireEvent.click(
       screen.getByRole('button', {
-        name: `더 보기 (${MORE_STEP}건)`,
+        name: '더 보기',
       }),
     );
     expect(cardButtons()).toHaveLength(INITIAL_LIMIT + MORE_STEP);
     fireEvent.click(
       screen.getByRole('button', {
-        name: '더 보기 (5건)',
+        name: '더 보기',
+      }),
+    );
+    expect(cardButtons()).toHaveLength(INITIAL_LIMIT + MORE_STEP * 2);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: '더 보기',
       }),
     );
     expect(cardButtons()).toHaveLength(17);
@@ -371,7 +311,7 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
     expect(cardButtons()).toHaveLength(21);
     fireEvent.click(
       screen.getByRole('button', {
-        name: `더 보기 (${MORE_STEP}건)`,
+        name: '더 보기',
       }),
     );
     expect(cardButtons()).toHaveLength(21 + MORE_STEP);
@@ -396,7 +336,7 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
     });
     fireEvent.click(
       screen.getByRole('button', {
-        name: '더 보기 (2건)',
+        name: '더 보기',
       }),
     );
     expect(
@@ -408,7 +348,7 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
   });
 
   // 예전에는 미출석 필터가 전량을 그렸다. 미출석이 많은 학생은 그것만으로도 벽이 된다.
-  it('문제 있는 예약만 많아도 여섯 건까지만 보이고 더 보기가 나온다', () => {
+  it('문제 있는 예약만 많아도 세 건까지만 보이고 더 보기가 나온다', () => {
     const many = Array.from(
       {
         length: 8,
@@ -423,15 +363,10 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
     renderPicker({
       reservations: many,
     });
-    expect(
-      screen.getByRole('heading', {
-        name: `${DISPUTABLE_SECTION_TITLE} 8건`,
-      }),
-    ).toBeInTheDocument();
     expect(cardButtons()).toHaveLength(INITIAL_LIMIT);
     fireEvent.click(
       screen.getByRole('button', {
-        name: '더 보기 (2건)',
+        name: '더 보기',
       }),
     );
     expect(cardButtons()).toHaveLength(8);
@@ -441,7 +376,7 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
       }),
     ).toBeNull();
   });
-  it('다시 열면 더 보기로 늘린 개수가 초기값으로 돌아간다', () => {
+  it('목록을 접었다 다시 펼치면 더 보기로 늘린 개수가 초기값으로 돌아간다', () => {
     const many = Array.from(
       {
         length: 17,
@@ -453,7 +388,7 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
         reservationEndTime: `2026-07-${String(17 - i).padStart(2, '0')}T11:00:00`,
       }),
     );
-    const { props, rerender } = renderPicker({
+    const { unmount } = renderPicker({
       reservations: many,
       category: 'ETC',
     });
@@ -463,8 +398,12 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
       }),
     );
     expect(cardButtons()).toHaveLength(INITIAL_LIMIT + MORE_STEP);
-    rerender(<ReservationPickerModal {...props} show={false} />);
-    rerender(<ReservationPickerModal {...props} show />);
+    // 폼은 목록을 접을 때 이 컴포넌트를 언마운트한다.
+    unmount();
+    renderPicker({
+      reservations: many,
+      category: 'ETC',
+    });
     expect(cardButtons()).toHaveLength(INITIAL_LIMIT);
   });
   it('선택된 예약이 잘린 범위 밖이면 그 항목까지 펼쳐서 연다', () => {
@@ -488,7 +427,7 @@ describe('ReservationPickerModal 날짜 그룹·더 보기', () => {
     expect(selectedCards()).toHaveLength(1);
   });
 });
-describe('ReservationPickerModal 상태', () => {
+describe('ReservationPicker 상태', () => {
   it('데이터가 없고 로딩 중이면 안내만 보여준다', () => {
     renderPicker({
       reservations: undefined,
@@ -535,12 +474,12 @@ describe('ReservationPickerModal 상태', () => {
     const { props } = renderPicker({
       isError: true,
     });
-    expect(cardButtons()).toHaveLength(4);
+    expect(cardButtons()).toHaveLength(INITIAL_LIMIT);
     expect(screen.getByText(PICKER_STALE_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(PICKER_EMPTY_MESSAGE)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {
-        name: NAME_VISITED,
+        name: NAME_NOSHOW,
       }),
     ).toBeEnabled();
     expect(
@@ -552,25 +491,27 @@ describe('ReservationPickerModal 상태', () => {
     const retry = screen.getByRole('button', {
       name: '다시 시도',
     });
-    expect(retry).toHaveClass('min-h-[44px]');
+    // 누르는 면 44px 은 .choice-link 가 준다.
+    expect(retry).toHaveClass('choice-link');
     fireEvent.click(retry);
     expect(props.refetch).toHaveBeenCalledTimes(1);
   });
 
-  // 모달은 열릴 때마다 재조회하므로 이 배너는 문의 상세보다 자주 뜬다. 진행 중에는 잠근다.
+  // 목록은 펼칠 때마다 재조회하므로 이 배너는 문의 상세보다 자주 뜬다. 진행 중에는 잠근다.
   it('배너의 다시 시도는 재조회 중에 잠기고 진행 중으로 표시된다', () => {
     renderPicker({
       isError: true,
       isFetching: true,
     });
-    expect(cardButtons()).toHaveLength(4);
+    expect(cardButtons()).toHaveLength(INITIAL_LIMIT);
     expect(
       screen.getByRole('button', {
         name: '다시 불러오는 중',
       }),
     ).toBeDisabled();
   });
-  it('예약이 없으면 빈 상태 안내를, 출석 유형이면 기타로 바꾸라는 힌트를 함께 보여준다', () => {
+  // 기타와 시설은 바로 아래 "예약과 관계없음" 행을 고르면 되므로 설명 문장을 두지 않는다.
+  it('예약이 없으면 빈 상태 한 줄만 보여 주고 설명 문장은 두지 않는다', () => {
     const { unmount } = renderPicker({
       reservations: [],
     });
@@ -583,8 +524,7 @@ describe('ReservationPickerModal 상태', () => {
     });
     expect(screen.getByText(PICKER_EMPTY_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(/예약을 특정할 수 없/)).toBeNull();
-    expect(
-      screen.getByText('예약을 연결하지 않고도 문의를 접수할 수 있어요.'),
-    ).toBeVisible();
+    expect(screen.queryByText(/예약을 연결하지 않고도/)).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 });

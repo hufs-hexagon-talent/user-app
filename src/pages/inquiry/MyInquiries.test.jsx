@@ -29,8 +29,10 @@ import { STALE_MESSAGE } from './inquiryView';
 vi.mock('../../api/inquiry.api', () => ({
   useMyInquiries: vi.fn(),
 }));
+let mockLocation = { pathname: '/inquiry', state: null };
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
+  useLocation: () => mockLocation,
 }));
 const OPEN_INQUIRY = {
   inquiryId: 1,
@@ -75,6 +77,7 @@ const RESOLVED_HISTORY = [3, 1, 5, 2, 4].map(day => ({
 const FULL_HISTORY = [...OPEN_HISTORY, ...RESOLVED_HISTORY];
 beforeEach(() => {
   vi.clearAllMocks();
+  mockLocation = { pathname: '/inquiry', state: null };
   mockList([OPEN_INQUIRY, RESOLVED_INQUIRY]);
 });
 const itemOf = text => screen.getByText(text).closest('li');
@@ -881,5 +884,101 @@ describe('MyInquiries 전체 이력', () => {
     rerender(<MyInquiries />);
     expect(within(dialog).queryByRole('status')).not.toBeInTheDocument();
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
+  });
+});
+
+describe('MyInquiries 첨부 사진', () => {
+  const PHOTOS = [{ attachmentId: 31 }, { attachmentId: 32 }];
+
+  // 행의 aria-label 이 안쪽 텍스트를 덮는다. 보이는 사진 수를 여기에도 실어야 스크린리더가 받는다.
+  it('사진이 있는 행은 수를 보이고 접근 이름에도 사진 N장을 싣는다', () => {
+    mockList([{ ...OPEN_INQUIRY, attachments: PHOTOS }, RESOLVED_INQUIRY]);
+    render(<MyInquiries />);
+
+    expect(
+      screen.getByRole('button', {
+        name: '시설·키오스크 고장 답변 대기 사진 2장 접수일 2026-09-01 10:00 문의 보기',
+      }),
+    ).toBeInTheDocument();
+    expect(within(openItem()).getByText('2')).toBeVisible();
+  });
+
+  it('재오픈된 행은 이전 답변 뒤에 사진 수를 싣는다', () => {
+    mockList([
+      {
+        ...OPEN_INQUIRY,
+        adminMemo: '자리를 다시 확인해 주세요.',
+        attachments: PHOTOS,
+      },
+    ]);
+    render(<MyInquiries />);
+
+    expect(
+      screen.getByRole('button', {
+        name: '시설·키오스크 고장 답변 대기 이전 답변 사진 2장 접수일 2026-09-01 10:00 문의 보기',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('0장이거나 필드가 없으면 접근 이름이 지금과 같다', () => {
+    mockList([{ ...OPEN_INQUIRY, attachments: [] }, RESOLVED_INQUIRY]);
+    render(<MyInquiries />);
+
+    expect(
+      screen.getByRole('button', {
+        name: '시설·키오스크 고장 답변 대기 접수일 2026-09-01 10:00 문의 보기',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: '출석·예약 이의 답변 완료 답변일 2026-08-30 11:40 문의 보기',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('전체 이력의 행도 사진 수를 싣는다', async () => {
+    const user = userEvent.setup();
+    mockList(
+      OPEN_HISTORY.map((inquiry, index) =>
+        index === 0 ? { ...inquiry, attachments: PHOTOS } : inquiry,
+      ),
+    );
+    render(<MyInquiries />);
+    await user.click(
+      screen.getByRole('button', { name: '답변 대기 전체 보기' }),
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '전체 문의 이력' });
+    expect(
+      within(dialog).getByRole('button', {
+        name: '시설·키오스크 고장 답변 대기 사진 2장 접수일 2026-09-02 10:00 문의 보기',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  // 상세가 끝내 문의를 찾지 못해 넘긴 안내다. 문의가 목록에 없으니 다시 올리기는 두지 않는다.
+  it('상세가 넘긴 안내를 목록 위에 보이고 주소의 state 를 지운다', () => {
+    const notice = {
+      mode: 'create',
+      title: '문의는 접수됐지만 사진 1장을 올리지 못했습니다.',
+      retryable: true,
+    };
+    mockLocation = {
+      pathname: '/inquiry',
+      state: { attachmentNotice: notice },
+    };
+    render(<MyInquiries />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(notice.title);
+    expect(
+      screen.queryByRole('button', { name: '수정에서 다시 올리기' }),
+    ).toBeNull();
+    expect(mockNavigate).toHaveBeenCalledWith('/inquiry', {
+      replace: true,
+      state: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '사진 안내 닫기' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
