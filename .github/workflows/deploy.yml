@@ -187,4 +187,4 @@ jobs:
           name: user-app-qa-release-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/user-app-qa-release/release.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
