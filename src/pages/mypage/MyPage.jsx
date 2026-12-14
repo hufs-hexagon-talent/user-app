@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Logo from '../../assets/logo/logoCes.png';
 import { useMyInfo } from '../../api/user.api';
 import {
   useLatestReservation,
   useUserReservation,
 } from '../../api/reservation.api';
 import UsageSummaryCard from './UsageSummaryCard';
+import ProfilePhoto from './profilePhoto/ProfilePhoto';
 import { summarizeUsage } from './usageSummary';
 import { format } from 'date-fns';
 import { endTimeLabel } from '../../utils/reservationTimeLabel';
@@ -36,7 +36,7 @@ const MyPage = () => {
   return (
     <>
       <div id="info">
-        <img id="logo" src={Logo} alt="cse logo" />
+        <ProfilePhoto me={me} />
         <div>
           <div className="font-bold">{me?.name}</div>
           <div>
