@@ -1,0 +1,358 @@
+/* 마이페이지 프로필 사진, 프로필 사진 시트, 사진 편집 화면. 값은 @studyroom/design 의 tokens.css(--sr-*)를 쓴다.
+   시트의 세로 행과 편집 화면 윗줄의 "취소, 사진 편집, 완료"는 디자인 규칙의 버튼 줄과 다르다.
+   카메라 배지도 규칙의 아이콘 목록에 없다. 담당자가 이 화면만 예외로 정했다(2026-12-14). */
+
+.profile-photo {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 지금 학부 로고(#logo)와 같은 크기다. 넓은 화면 9rem, 휴대폰 6rem. */
+.profile-avatar-button {
+  position: relative;
+  width: 9rem;
+  height: 9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.profile-avatar-button:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+
+.profile-avatar-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #e8eaee;
+  box-shadow: 0 0 0 1px var(--sr-color-border-subtle);
+}
+.profile-avatar-image img,
+.profile-avatar-image svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 흰 테두리로 사진과 떨어져 보이게 한다. */
+.profile-avatar-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--sr-color-surface-card);
+  background: var(--sr-color-brand);
+  color: var(--sr-color-inverse-text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.profile-avatar-badge svg {
+  width: 20px;
+  height: 20px;
+}
+
+.profile-photo-error {
+  max-width: 9rem;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sr-color-status-danger);
+  text-align: center;
+}
+
+@keyframes profile-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 시트. 넓은 화면에서는 가운데 모달이고, 휴대폰에서는 화면 아래에 붙는다. */
+.profile-sheet-scrim,
+.profile-editor-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--sr-color-overlay);
+  animation: profile-fade-in 150ms ease-out;
+}
+
+.profile-sheet {
+  width: 360px;
+  max-width: 100%;
+  padding-top: 28px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--sr-color-surface-card);
+  box-shadow: var(--sr-shadow-overlay);
+  text-align: center;
+}
+.profile-avatar-image.is-sheet {
+  width: 80px;
+  height: 80px;
+  margin: 0 auto;
+}
+.profile-sheet-title {
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sr-color-text-primary);
+}
+.profile-sheet-error {
+  margin: 8px 24px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sr-color-status-danger);
+}
+.profile-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+}
+.profile-sheet-action {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-top: 1px solid var(--sr-color-border-subtle);
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: var(--sr-color-text-body);
+  cursor: pointer;
+}
+.profile-sheet-action.is-primary {
+  font-weight: 700;
+  color: var(--sr-color-brand);
+}
+.profile-sheet-action.is-danger {
+  font-weight: 700;
+  color: var(--sr-color-status-danger);
+}
+.profile-sheet-action:disabled {
+  color: var(--sr-color-text-disabled);
+  cursor: default;
+}
+.profile-sheet-action:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+
+/* 사진 편집. 넓은 화면에서는 가운데 모달이다. */
+.profile-editor {
+  display: flex;
+  flex-direction: column;
+  width: 500px;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--sr-color-surface-card);
+  box-shadow: var(--sr-shadow-overlay);
+}
+.profile-editor-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 56px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--sr-color-border-subtle);
+}
+.profile-editor-title {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sr-color-text-primary);
+}
+.profile-editor-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--sr-color-text-secondary);
+  cursor: pointer;
+}
+.profile-editor-button.is-done {
+  justify-self: end;
+  font-weight: 700;
+  color: var(--sr-color-brand);
+}
+.profile-editor-button:disabled {
+  color: var(--sr-color-text-disabled);
+  cursor: default;
+}
+.profile-editor-button:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+.profile-editor-stage {
+  position: relative;
+  height: 400px;
+  background: #0b0f17;
+}
+.profile-editor-stage.is-saving {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.profile-editor-zoom {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 40px 24px;
+}
+.profile-editor-zoom input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--sr-color-brand);
+}
+.profile-zoom-mark {
+  flex: none;
+  border: 1.5px solid var(--sr-color-text-tertiary);
+  border-radius: 3px;
+}
+.profile-zoom-mark.is-small {
+  width: 12px;
+  height: 10px;
+}
+.profile-zoom-mark.is-large {
+  width: 20px;
+  height: 16px;
+}
+.profile-editor-error {
+  margin: 0;
+  padding: 0 24px 20px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sr-color-status-danger);
+  text-align: center;
+}
+.profile-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--sr-color-border-default);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: profile-spin 800ms linear infinite;
+}
+@keyframes profile-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-sheet-action:enabled:hover,
+  .profile-editor-button:enabled:hover {
+    background: var(--sr-color-surface-subtle);
+  }
+}
+
+/* 휴대폰. 시트는 화면 아래에 붙고, 사진 편집은 화면 전체를 쓰는 어두운 화면이다. */
+@media (max-width: 768px) {
+  .profile-avatar-button {
+    width: 6rem;
+    height: 6rem;
+  }
+  .profile-avatar-badge {
+    right: -2px;
+    bottom: -2px;
+    width: 32px;
+    height: 32px;
+  }
+  .profile-avatar-badge svg {
+    width: 16px;
+    height: 16px;
+  }
+  .profile-photo-error {
+    max-width: 6rem;
+  }
+
+  .profile-sheet-scrim {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .profile-sheet {
+    width: 100%;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .profile-editor-scrim {
+    padding: 0;
+    background: #0b0f17;
+  }
+  .profile-editor {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    background: #0b0f17;
+    box-shadow: none;
+  }
+  .profile-editor-bar {
+    border-bottom: 0;
+  }
+  .profile-editor-title {
+    color: #ffffff;
+  }
+  .profile-editor-button {
+    color: #e9ecf3;
+  }
+  .profile-editor-button.is-done {
+    color: #ffffff;
+  }
+  .profile-editor-button:disabled {
+    color: #5b6270;
+  }
+  .profile-editor-stage {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+  .profile-editor-zoom {
+    padding: 24px 32px calc(24px + env(safe-area-inset-bottom));
+  }
+  .profile-editor-zoom input {
+    accent-color: #ffffff;
+  }
+  .profile-zoom-mark {
+    border-color: #a5aec0;
+  }
+  .profile-editor-error {
+    color: #fda29b;
+  }
+  .profile-spinner {
+    border-color: rgba(255, 255, 255, 0.3);
+    border-top-color: #ffffff;
+  }
+}
