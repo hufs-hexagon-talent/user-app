@@ -1,0 +1,172 @@
+/* 홈 화면 추가 안내 시트. 값은 @studyroom/design 의 tokens.css(--sr-*)를 쓴다.
+   시트의 설명 한 줄, 번호를 붙인 단계 문장, 단계 문장 안의 브라우저 버튼 모양, 시트 위의 앱 아이콘은
+   디자인 규칙과 다르다. 담당자가 이 시트만 예외로 정했다(2026-12-15). 세로 행 버튼은 프로필 사진 시트와 같다. */
+
+.home-guide-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--sr-color-overlay);
+  animation: home-guide-fade-in 150ms ease-out;
+}
+@keyframes home-guide-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.home-guide-sheet {
+  width: 400px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding-top: 28px;
+  border-radius: 14px;
+  background: var(--sr-color-surface-card);
+  box-shadow: var(--sr-shadow-overlay);
+  text-align: center;
+  word-break: keep-all;
+}
+
+.home-guide-icon {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto;
+  padding: 6px;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--sr-color-border-subtle);
+}
+.home-guide-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.home-guide-title {
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sr-color-text-primary);
+}
+.home-guide-line {
+  margin: 6px 24px 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--sr-color-text-secondary);
+}
+
+.home-guide-steps {
+  margin: 16px 24px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.home-guide-steps li {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--sr-color-text-body);
+}
+.home-guide-step-number {
+  flex: none;
+  width: 14px;
+  color: var(--sr-color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.home-guide-name {
+  font-weight: 600;
+  color: var(--sr-color-text-primary);
+}
+.home-guide-glyph {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+  align-items: center;
+  justify-content: center;
+  color: var(--sr-color-text-primary);
+}
+.home-guide-glyph svg {
+  width: 20px;
+  height: 20px;
+}
+
+.home-guide-after {
+  margin: 8px 24px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sr-color-text-tertiary);
+  text-align: left;
+}
+.home-guide-url {
+  margin: 8px 24px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sr-color-text-primary);
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.home-guide-actions {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+}
+.home-guide-action {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-top: 1px solid var(--sr-color-border-subtle);
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: var(--sr-color-text-body);
+  cursor: pointer;
+}
+.home-guide-action.is-primary {
+  font-weight: 700;
+  color: var(--sr-color-brand);
+}
+.home-guide-action:disabled {
+  color: var(--sr-color-text-disabled);
+  cursor: default;
+}
+.home-guide-action:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-guide-action:enabled:hover {
+    background: var(--sr-color-surface-subtle);
+  }
+}
+
+/* 휴대폰. 시트는 화면 아래에 붙는다. */
+@media (max-width: 768px) {
+  .home-guide-scrim {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .home-guide-sheet {
+    width: 100%;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
