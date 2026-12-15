@@ -13,6 +13,7 @@ import NavigationBar from './components/navbar/NavigationBar';
 import ConnectionError from './components/ConnectionError';
 import SessionExpiryWatcher from './components/SessionExpiryWatcher';
 import ScrollToTop from './components/ScrollToTop';
+import HomeScreenGuide from './components/homeScreenGuide/HomeScreenGuide';
 
 import Check from './pages/check/CheckRoom';
 import LoginPage from './pages/login/LoginPage';
@@ -119,6 +120,10 @@ const RouterComponent = () => {
     <BrowserRouter basename={'/'}>
       <SessionExpiryWatcher />
       <ScrollToTop />
+      {/* 비밀번호를 바꿔야 하는 동안(위 분기)과 출석 키오스크 계정에는 띄우지 않는다. */}
+      {loggedIn && serviceRole && serviceRole !== 'KIOSK' && (
+        <HomeScreenGuide />
+      )}
       <div className="min-h-screen flex flex-col">
         <NavigationBar showSnackbar={openSnackbar} />
 
