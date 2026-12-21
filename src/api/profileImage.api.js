@@ -21,20 +21,29 @@ export const deleteProfileImage = async () => {
 };
 
 // 응답의 새 사진 주소를 본인 정보 캐시에 넣는다. /users/me 를 다시 부르지 않아도 마이페이지 사진이 바로 바뀐다.
+// 요청을 보낸 계정(onMutate 가 남긴 userId)과 지금 캐시의 계정이 같을 때만 넣는다. 응답이 늦게 오는 사이
+// 다른 계정이 로그인하면(같은 탭의 재로그인, 다른 탭의 로그인 뒤 재조회) 앞 사람의 사진이 그 계정 화면에 들어가기 때문이다.
 const useApplyToMe = () => {
   const queryClient = useQueryClient();
-  return result =>
-    queryClient.setQueryData(['me'], me =>
-      me ? { ...me, profileImageUrl: result?.profileImageUrl ?? null } : me,
-    );
+  return {
+    onMutate: () => ({ userId: queryClient.getQueryData(['me'])?.userId }),
+    onSuccess: (result, _variables, context) => {
+      const me = queryClient.getQueryData(['me']);
+      if (!me || context?.userId == null || me.userId !== context.userId) return;
+      queryClient.setQueryData(['me'], {
+        ...me,
+        profileImageUrl: result?.profileImageUrl ?? null,
+      });
+    },
+  };
 };
 
 export const useUploadProfileImage = () => {
   const applyToMe = useApplyToMe();
-  return useMutation({ mutationFn: uploadProfileImage, onSuccess: applyToMe });
+  return useMutation({ mutationFn: uploadProfileImage, ...applyToMe });
 };
 
 export const useDeleteProfileImage = () => {
   const applyToMe = useApplyToMe();
-  return useMutation({ mutationFn: deleteProfileImage, onSuccess: applyToMe });
+  return useMutation({ mutationFn: deleteProfileImage, ...applyToMe });
 };
