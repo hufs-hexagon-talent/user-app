@@ -63,6 +63,7 @@ import {
 import { useUserReservation } from '../../api/reservation.api';
 import { useInquiryRooms } from '../../api/room.api';
 import { compressPhoto } from './imageCompress';
+import { queryClient } from '../../queryClient';
 import { INQUIRY_DRAFT_KEY } from './inquiryDraft';
 import InquiryForm, {
   DEEP_LINK_ERROR_MESSAGE,
@@ -288,6 +289,9 @@ const doubleTap = async button => {
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
+  // 초안은 이 탭이 알고 있는 계정의 것만 남기고 되살린다.
+  queryClient.clear();
+  queryClient.setQueryData(['me'], { userId: 41 });
   mockParamsValue = {};
   mockSearchParamsValue = new URLSearchParams();
   doCreate.mockResolvedValue({});
@@ -1783,6 +1787,7 @@ const writeDraft = (over = {}) =>
   sessionStorage.setItem(
     INQUIRY_DRAFT_KEY,
     JSON.stringify({
+      owner: '41',
       savedAt: Date.now(),
       category: 'FACILITY',
       content: '적던 내용',
@@ -2428,6 +2433,40 @@ describe('InquiryForm 접수 초안', () => {
     expect(sendButton()).toBeEnabled();
   });
 
+  // 쿠키는 탭이 함께 쓴다. 다른 탭에서 계정이 바뀐 뒤 이 탭에서 폼을 열 수 있다.
+  it('다른 계정이 남긴 초안은 채우지 않고 지운다', () => {
+    writeDraft({ owner: '7' });
+    render(<InquiryForm />);
+
+    // 유형을 아직 고르지 않은 첫 단계다. 초안을 채웠다면 유형이 선택 상자로 접혀 있다.
+    expect(screen.queryByRole('combobox', { name: '문의 유형' })).toBeNull();
+    expect(writingBox()).toBeNull();
+    expect(screen.queryByText(DRAFT_RESTORED_MESSAGE)).toBeNull();
+    expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).toBeNull();
+  });
+
+  // 폼을 연 때의 계정으로 남기면, 그 뒤 계정이 바뀌어 쓴 글이 앞 계정의 초안이 된다.
+  it('초안에는 사진을 고른 순간의 계정을 적는다', async () => {
+    compressPhoto.mockResolvedValue({ ok: true, blob: new Blob(['x']) });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    queryClient.setQueryData(['me'], { userId: 42 });
+    await pickPhotos('a.jpg');
+
+    expect(
+      JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).owner,
+    ).toBe('42');
+  });
+
+  it('계정을 모르면 초안을 남기지 않는다', async () => {
+    compressPhoto.mockResolvedValue({ ok: true, blob: new Blob(['x']) });
+    render(<InquiryForm />);
+    writeEtc('문의합니다');
+    queryClient.clear();
+    await pickPhotos('a.jpg');
+
+    expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).toBeNull();
+  });
   // 이전 버전이 남긴 초안에는 단계 답이 없다. 시간과 예약 단계를 다시 묻는다.
   it('단계 답이 없는 초안은 시간 입력칸에 값만 채우고 다시 묻는다', () => {
     const occurred = localValue(hoursAgo(3));

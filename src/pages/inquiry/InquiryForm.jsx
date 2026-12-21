@@ -22,6 +22,8 @@ import { useUserReservation } from '../../api/reservation.api';
 import { useInquiryRooms } from '../../api/room.api';
 import { useCustomSnackbars } from '../../components/snackbar/SnackBar';
 import InfoTip from '../../components/ui/InfoTip';
+import { accountKey } from '../../hooks/authSync';
+import { queryClient } from '../../queryClient';
 
 import {
   attachmentNotice,
@@ -50,6 +52,9 @@ import {
 } from './reservationView';
 
 const CONTENT_MAX_LENGTH = 1000;
+// 초안을 쓰고 읽는 그 순간에 이 탭이 알고 있는 계정. 폼을 연 때의 값을 들고 있지 않는다.
+// 폼이 열린 뒤 다른 탭에서 계정이 바뀌면 그 뒤에 쓴 글이 앞 계정의 초안으로 남기 때문이다.
+const draftOwner = () => accountKey(queryClient.getQueryData(['me']));
 const CATEGORY_OPTIONS = Object.keys(CATEGORY_LABELS);
 
 // 서버에 연결 해제가 없다(수정의 reservationId null = 기존 연결 유지). 그래서 수정 화면은
@@ -134,7 +139,7 @@ const InquiryForm = ({ focusHeading }) => {
   const [initialDraft] = useState(() =>
     isEditMode || queryCategory != null || queryReservationId != null
       ? null
-      : loadInquiryDraft(),
+      : loadInquiryDraft(draftOwner()),
   );
   const draftCategory = parseCategory(initialDraft?.category);
 
@@ -1034,6 +1039,7 @@ const InquiryForm = ({ focusHeading }) => {
               ? undefined
               : () =>
                   saveInquiryDraft({
+                    owner: draftOwner(),
                     category,
                     content,
                     roomId,
