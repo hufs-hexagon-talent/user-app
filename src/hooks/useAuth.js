@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useRecoilState } from 'recoil';
 import { authState } from './authState';
 import { broadcastAuth, forgetTabAccount } from './authSync';
+import { bumpAuthEpoch } from '../api/authEpoch';
 import { apiClient } from '../api/client';
 import { queryClient } from '../queryClient';
 import { clearInquiryDraft } from '../pages/inquiry/inquiryDraft';
@@ -14,6 +15,8 @@ const useAuth = () => {
 
   const login = useCallback(
     async ({ id, password }) => {
+      // 앞 계정이 보내 둔 요청이 이 로그인으로 받은 쿠키를 써서 다시 나가지 않게 한다.
+      bumpAuthEpoch();
       try {
         const response = await apiClient.post('/auth/login', {
           username: id,
@@ -50,6 +53,8 @@ const useAuth = () => {
   );
 
   const logout = useCallback(async () => {
+    // 로그아웃 뒤에 401 을 받은 요청이 다음 사람의 쿠키로 다시 나가지 않게 한다.
+    bumpAuthEpoch();
     try {
       // 망이 느릴 때 15초를 기다리게 하지 않는다. 실패해도 finally 가 정리한다.
       await apiClient.post('/auth/logout', null, { timeout: 5000 });

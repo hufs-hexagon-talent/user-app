@@ -3,6 +3,7 @@ import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 
+import { currentAuthEpoch } from '../api/authEpoch';
 import { apiClient } from '../api/client';
 import { INQUIRY_DRAFT_KEY } from '../pages/inquiry/inquiryDraft';
 import { broadcastAuth, forgetTabAccount } from './authSync';
@@ -110,5 +111,40 @@ describe('useAuth 다른 탭 알림', () => {
     });
 
     expect(broadcastAuth).toHaveBeenCalledWith('logout');
+  });
+});
+
+// 인터셉터는 요청을 보낸 뒤 이 값이 바뀌었으면 토큰 갱신과 재전송을 하지 않는다.
+describe('useAuth 계정 경계', () => {
+  it('로그인 요청을 보내기 전에 경계를 넘긴다', async () => {
+    const before = currentAuthEpoch();
+    let atRequest;
+    apiClient.post.mockImplementation(async () => {
+      atRequest = currentAuthEpoch();
+      return { data: { data: {}, message: 'ok' } };
+    });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await act(async () => {
+      await result.current.login({ id: '202001731', password: 'pw' });
+    });
+
+    expect(atRequest).toBe(before + 1);
+  });
+
+  it('로그아웃 요청을 보내기 전에 경계를 넘긴다', async () => {
+    const before = currentAuthEpoch();
+    let atRequest;
+    apiClient.post.mockImplementation(async () => {
+      atRequest = currentAuthEpoch();
+      return {};
+    });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    expect(atRequest).toBe(before + 1);
   });
 });

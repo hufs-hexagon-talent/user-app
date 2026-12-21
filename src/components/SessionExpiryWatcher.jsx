@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSnackbar } from 'react-simple-snackbar';
 import { useRecoilState } from 'recoil';
 
+import { bumpAuthEpoch } from '../api/authEpoch';
 import {
   clearSessionExpiredHandler,
   setSessionExpiredHandler,
@@ -69,6 +70,8 @@ const SessionExpiryWatcher = () => {
   // 이 탭이 다시 알리지는 않는다.
   const onOtherTabSignedOut = useRef(() => {});
   onOtherTabSignedOut.current = () => {
+    // 쿠키는 이미 다른 계정의 것이거나 없다. 이 탭이 보내 둔 요청을 다시 보내지 않는다.
+    bumpAuthEpoch();
     clearInquiryDraft();
     if (!auth.isAuthenticated) return;
     if (handled.current) return;

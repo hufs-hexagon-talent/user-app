@@ -15,6 +15,7 @@ import { act, render } from '@testing-library/react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
 import SessionExpiryWatcher from './SessionExpiryWatcher';
 import { authState } from '../hooks/authState';
+import { currentAuthEpoch } from '../api/authEpoch';
 import { handleSessionExpired } from '../api/session';
 import { fetchMe } from '../api/user.api';
 import { broadcastAuth } from '../hooks/authSync';
@@ -147,6 +148,7 @@ describe('다른 탭의 로그인 상태 변화', () => {
     const { getByText } = renderWatcher({
       loggedIn: true,
     });
+    const epoch = currentAuthEpoch();
     await fromOtherTab('logout');
     expect(queryClient.clear).toHaveBeenCalled();
     expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).toBeNull();
@@ -154,6 +156,8 @@ describe('다른 탭의 로그인 상태 변화', () => {
       replace: true,
     });
     expect(getByText('비로그인')).toBeInTheDocument();
+    // 이 탭이 보내 둔 요청은 다음 계정의 쿠키로 다시 나가지 않는다.
+    expect(currentAuthEpoch()).toBe(epoch + 1);
     // 이 탭은 다시 알리지 않고, 만료 안내도 띄우지 않는다.
     expect(broadcastAuth).not.toHaveBeenCalled();
     expect(mockOpenSnackbar).not.toHaveBeenCalled();
@@ -175,9 +179,12 @@ describe('다른 탭의 로그인 상태 변화', () => {
     const { getByText } = renderWatcher({
       loggedIn: true,
     });
+    const epoch = currentAuthEpoch();
     await fromOtherTab('login');
     await settle();
     expect(fetchMe).toHaveBeenCalledTimes(1);
+    // 같은 계정이므로 진행 중인 요청의 재전송도 막지 않는다.
+    expect(currentAuthEpoch()).toBe(epoch);
     expect(queryClient.clear).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).not.toBeNull();
@@ -190,8 +197,10 @@ describe('다른 탭의 로그인 상태 변화', () => {
     renderWatcher({
       loggedIn: true,
     });
+    const epoch = currentAuthEpoch();
     await fromOtherTab('login');
     await settle();
+    expect(currentAuthEpoch()).toBe(epoch + 1);
     expect(queryClient.clear).toHaveBeenCalled();
     expect(sessionStorage.getItem(INQUIRY_DRAFT_KEY)).toBeNull();
     expect(mockNavigate).toHaveBeenCalledWith('/login', {
