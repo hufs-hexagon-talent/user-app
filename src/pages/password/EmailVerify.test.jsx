@@ -18,6 +18,10 @@ import {
 import { useEmailSend, useEmailVerify } from '../../api/auth.api';
 import EmailVerify from './EmailVerify';
 import {
+  clearPasswordResetToken,
+  getPasswordResetToken,
+} from './passwordResetToken';
+import {
   EMAIL_IN_ID_MESSAGE,
   RESEND_COOLDOWN_SECONDS,
 } from './emailVerifyMessages';
@@ -66,6 +70,8 @@ const sendCode = async (value = '202012345') => {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  clearPasswordResetToken();
+  sessionStorage.clear();
   doEmailSend.mockResolvedValue({
     verificationId: 'v-1',
   });
@@ -225,6 +231,23 @@ describe('EmailVerify', () => {
       });
       expect(screen.getByRole('status')).not.toBeEmptyDOMElement();
     });
+  });
+  // 탭 저장소에 남기면 재설정을 하다 만 탭에서 다음 사람이 꺼내 쓴다.
+  it('인증에 성공하면 토큰을 탭 저장소가 아닌 메모리에 두고 재설정 화면으로 옮긴다', async () => {
+    render(<EmailVerify />);
+    await sendCode();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: '확인',
+        }),
+      );
+    });
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/email/pwreset'),
+    );
+    expect(getPasswordResetToken()).toBe('t-1');
+    expect(sessionStorage.getItem('pwResetToken')).toBeNull();
   });
   it('확인을 두 번 탭해도 인증 코드 확인은 한 번만 보낸다', async () => {
     let resolveVerify;

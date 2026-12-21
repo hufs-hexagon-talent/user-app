@@ -20,6 +20,10 @@ import {
 } from '@testing-library/react';
 import { useLoggedOutPassword } from '../../api/user.api';
 import LoggedOutPassword from './LoggedOutPassword';
+import {
+  getPasswordResetToken,
+  setPasswordResetToken,
+} from './passwordResetToken';
 vi.mock('../../api/user.api', () => ({
   useLoggedOutPassword: vi.fn(),
 }));
@@ -73,7 +77,7 @@ const doubleTap = async button => {
 };
 beforeEach(() => {
   vi.clearAllMocks();
-  sessionStorage.setItem('pwResetToken', 'reset-token');
+  setPasswordResetToken('reset-token');
   doPasswordChange.mockResolvedValue({});
   useLoggedOutPassword.mockReturnValue({
     mutateAsync: doPasswordChange,
@@ -118,6 +122,92 @@ describe('LoggedOutPassword', () => {
     await waitFor(() => expect(mockOpenSuccessSnackbar).toHaveBeenCalled());
     expect(mockOpenErrorSnackbar).not.toHaveBeenCalled();
     expect(mockNavigate).toHaveBeenCalledWith('/login');
+    expect(doPasswordChange).toHaveBeenCalledWith({
+      token: 'reset-token',
+      newPassword: RULE_OK,
+    });
+  });
+  // 토큰은 주소가 바뀐 뒤 라우터가 지운다(router.passwordReset.test.jsx). 화면이 이동 직후에 지우면
+  // 라우터가 아직 재설정 화면 주소인 채로 먼저 렌더해 그 리다이렉트가 이동을 덮어쓴다.
+  it('성공하거나 토큰이 거절돼도 화면이 토큰을 직접 지우지 않는다', async () => {
+    render(<LoggedOutPassword />);
+    fillPasswords();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: '변경하기',
+        }),
+      );
+    });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/login'));
+    expect(getPasswordResetToken()).toBe('reset-token');
+  });
+  it('재설정 토큰이 거절되면 이메일 인증으로 보낸다', async () => {
+    doPasswordChange.mockRejectedValue({
+      response: {
+        status: 401,
+        headers: {},
+        data: {
+          code: 'AUTH-023',
+          message: '서버 원문',
+        },
+      },
+    });
+    render(<LoggedOutPassword />);
+    fillPasswords();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: '변경하기',
+        }),
+      );
+    });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/email'));
+  });
+  // 페이지를 떠났다 돌아온 화면에는 토큰이 없다. 빈 토큰으로 요청을 보내지 않는다.
+  it('토큰이 없으면 요청을 보내지 않고 이메일 인증으로 보낸다', async () => {
+    render(<LoggedOutPassword />);
+    fillPasswords();
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: '변경하기',
+        }),
+      );
+    });
+    expect(doPasswordChange).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('/email');
+    expect(mockOpenErrorSnackbar).toHaveBeenCalledWith(
+      '인증이 만료되었습니다. 이메일 인증을 다시 진행해 주세요.',
+      2500,
+    );
+  });
+  it('다른 이유로 실패하면 토큰을 남겨 다시 시도할 수 있다', async () => {
+    doPasswordChange.mockRejectedValue({
+      response: {
+        status: 400,
+        headers: {},
+        data: {
+          code: 'USER-007',
+          message: '서버 원문',
+        },
+      },
+    });
+    render(<LoggedOutPassword />);
+    fillPasswords();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: '변경하기',
+        }),
+      );
+    });
+    await waitFor(() => expect(mockOpenErrorSnackbar).toHaveBeenCalled());
+    expect(getPasswordResetToken()).toBe('reset-token');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
   it('규칙을 어긴 새 비밀번호는 보내지 않고 규칙을 알려 준다', async () => {
     render(<LoggedOutPassword />);

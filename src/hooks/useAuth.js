@@ -6,6 +6,7 @@ import { bumpAuthEpoch } from '../api/authEpoch';
 import { apiClient } from '../api/client';
 import { queryClient } from '../queryClient';
 import { clearInquiryDraft } from '../pages/inquiry/inquiryDraft';
+import { clearPasswordResetToken } from '../pages/password/passwordResetToken';
 import { loginErrorMessage } from './loginErrorMessage';
 
 const useAuth = () => {
@@ -32,6 +33,8 @@ const useAuth = () => {
         queryClient.clear();
         // 문의 접수 초안도 같다. 세션 만료 뒤에는 다시 로그인하므로 여기서 지운다.
         clearInquiryDraft();
+        // 로그인했으면 받아 둔 비밀번호 재설정 토큰은 쓸 일이 없다.
+        clearPasswordResetToken();
         // 비운 탭은 어느 계정의 데이터도 들고 있지 않다. 새 계정은 라우터가 적는다.
         forgetTabAccount();
         // 쿠키는 서버가 Set-Cookie로 심어줌. 프론트는 상태만 갱신.
@@ -64,6 +67,7 @@ const useAuth = () => {
       setAuth({ isAuthenticated: false });
       queryClient.clear();
       clearInquiryDraft();
+      clearPasswordResetToken();
       // 다른 탭에 남은 이 계정의 화면도 내리게 알린다.
       broadcastAuth('logout');
     }

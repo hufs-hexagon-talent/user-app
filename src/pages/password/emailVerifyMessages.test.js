@@ -211,6 +211,13 @@ describe('resetPasswordErrorMessage', () => {
     );
   });
 
+  // 서버는 재설정 토큰을 한 번만 받는다. 이미 쓴 토큰도 이메일 인증부터 다시 한다.
+  it('이미 썼거나 폐기된 재설정 토큰(401 AUTH-023)도 재인증 안내', () => {
+    expect(resetPasswordErrorMessage(httpError(401, 'AUTH-023'))).toEqual(
+      reauth,
+    );
+  });
+
   it('인터셉터가 세션 만료로 바꾼 오류도 재인증 안내', () => {
     const error = httpError(401, 'AUTH-013');
     error.sessionExpired = true;

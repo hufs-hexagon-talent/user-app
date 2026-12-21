@@ -1,5 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { useSnackbar } from 'react-simple-snackbar';
 import { useSetRecoilState } from 'recoil';
 import { useMe, isAuthError } from './api/user.api';
@@ -30,6 +36,11 @@ import RoomPage from './pages/rooms/room/RoomPage';
 import QrCheck from './pages/qrcheck/QrCheck';
 import LoggedInPassword from './pages/password/LoggedInPassword';
 import LoggedOutPassword from './pages/password/LoggedOutPassword';
+import {
+  clearPasswordResetToken,
+  hasPasswordResetToken,
+  subscribePasswordResetToken,
+} from './pages/password/passwordResetToken';
 import EmailVerify from './pages/password/EmailVerify';
 import MyPage from './pages/mypage/MyPage';
 import EmailSend from './pages/email/EmailSend';
@@ -49,6 +60,21 @@ const inquiryRoutes = (
   </>
 );
 
+const PASSWORD_RESET_PATH = '/email/pwreset';
+
+// 비밀번호 재설정 토큰은 재설정 화면에 있는 동안만 쓴다. 다른 주소로 옮기면 버려,
+// 같은 탭의 다음 사람이 방문 기록으로 재설정 화면에 돌아와도 앞 학생의 토큰이 없게 한다.
+// 연결 오류 화면이 뜬 동안에는 이 컴포넌트가 없어 토큰이 남는다. 본인이 같은 주소에서 이어 갈 수 있고,
+// 그 사이 주소가 바뀌었으면 라우터가 다시 뜰 때 여기서 버린다.
+// 정리 함수에서 지우지 않는다. StrictMode 가 효과를 한 번 더 돌릴 때 방금 받은 토큰이 지워진다.
+const PasswordResetTokenScope = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname !== PASSWORD_RESET_PATH) clearPasswordResetToken();
+  }, [pathname]);
+  return null;
+};
+
 const RouterComponent = () => {
   const { loggedIn } = useAuth();
   const setAuth = useSetRecoilState(authState);
@@ -60,7 +86,11 @@ const RouterComponent = () => {
       backgroundColor: '#FF3333',
     },
   });
-  const pwResetToken = sessionStorage.getItem('pwResetToken');
+  // 토큰이 생기거나 사라지면 다시 렌더해 아래 재설정 화면 라우트를 열고 닫는다.
+  const pwResetToken = useSyncExternalStore(
+    subscribePasswordResetToken,
+    hasPasswordResetToken,
+  );
 
   // 부팅 복원: 서버가 쿠키로 판정한 결과만 화면 상태로 삼는다.
   // 401/403 만 비로그인이고, 네트워크 순단·5xx 는 로그인 여부를 모르는 상태다.
@@ -125,6 +155,7 @@ const RouterComponent = () => {
       <BrowserRouter basename={'/'}>
         <SessionExpiryWatcher />
         <ScrollToTop />
+        <PasswordResetTokenScope />
         <div className="min-h-screen flex flex-col">
           <NavigationBar showSnackbar={openSnackbar} locked />
           <div className="flex-grow">
@@ -147,6 +178,7 @@ const RouterComponent = () => {
     <BrowserRouter basename={'/'}>
       <SessionExpiryWatcher />
       <ScrollToTop />
+      <PasswordResetTokenScope />
       {/* 비밀번호를 바꿔야 하는 동안(위 분기)과 출석 키오스크 계정에는 띄우지 않는다. */}
       {loggedIn && serviceRole && serviceRole !== 'KIOSK' && (
         <HomeScreenGuide />
@@ -191,7 +223,7 @@ const RouterComponent = () => {
             {!loggedIn && (
               <>
                 <Route
-                  path="/email/pwreset"
+                  path={PASSWORD_RESET_PATH}
                   element={
                     pwResetToken ? <LoggedOutPassword /> : <Navigate to="/" />
                   }
