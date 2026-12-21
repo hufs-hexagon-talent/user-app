@@ -4,9 +4,16 @@ import { useLoggedOutPassword } from '../../api/user.api';
 import { Button, Label, TextInput } from 'flowbite-react';
 import { useCustomSnackbars } from '../../components/snackbar/SnackBar';
 import { resetPasswordErrorMessage } from './emailVerifyMessages';
+import { getPasswordResetToken } from './passwordResetToken';
 import { PASSWORD_RULE_TEXT, validateNewPassword } from './passwordRule';
 
-const LoggedOutPassword = () => {
+// 이 화면은 재설정 토큰을 지우지 않고 로그아웃도 하지 않는다. 주소만 옮긴다.
+// 라우터는 토큰이 없으면 이 주소를 다른 곳으로 보낸다. react-router 는 주소 변경을 낮은 우선순위로 반영하므로,
+// 이동 직후에 토큰을 지우면(로그아웃도 토큰을 지운다) 라우터가 아직 이 주소인 채로 먼저 렌더해 그 리다이렉트가 이동을 덮어쓴다.
+// 토큰은 주소가 실제로 바뀐 뒤 라우터가 지운다(router.jsx 의 PasswordResetTokenScope). 서버도 한 번 쓴 토큰을 다시 받지 않는다.
+// loginNavigateOptions: 초기 비밀번호로 로그인한 학생이 메일 인증으로 첫 비밀번호를 정하는 경우에 라우터가 넘긴다.
+// 옮겨 간 라우트가 로그아웃한다.
+const LoggedOutPassword = ({ loginNavigateOptions }) => {
   const { mutateAsync: doPasswordChange } = useLoggedOutPassword();
   const [newPw, setNewPw] = useState('');
   const [confirmNewPw, setConfirmNewPw] = useState('');
@@ -14,7 +21,6 @@ const LoggedOutPassword = () => {
   // 상태는 다음 렌더에서야 바뀐다. 같은 tick 의 두 번째 탭까지 막으려면 동기 값이어야 한다.
   const changingRef = useRef(false);
   const { openSuccessSnackbar, openErrorSnackbar } = useCustomSnackbars();
-  const token = sessionStorage.getItem('pwResetToken');
   const navigate = useNavigate();
 
   // 신규 비밀번호
@@ -47,23 +53,28 @@ const LoggedOutPassword = () => {
     }
     // 더블탭하면 같은 토큰으로 두 번 보내고, 두 번째 응답이 성공 안내를 실패 안내로 덮는다
     if (changingRef.current) return;
+    // 보낼 때 읽는다. 페이지를 떠났다 돌아온 화면에는 토큰이 없다.
+    const token = getPasswordResetToken();
+    if (!token) {
+      openErrorSnackbar(
+        '인증이 만료되었습니다. 이메일 인증을 다시 진행해 주세요.',
+        2500,
+      );
+      navigate('/email');
+      return;
+    }
     changingRef.current = true;
     setChanging(true);
     try {
       await doPasswordChange({ token: token, newPassword: newPw });
-      // 한 번 쓴 재설정 토큰은 지운다. 남겨 두면 재설정 화면이 계속 열린다.
-      sessionStorage.removeItem('pwResetToken');
-      navigate('/login');
+      if (loginNavigateOptions) navigate('/login', loginNavigateOptions);
+      else navigate('/login');
       openSuccessSnackbar('비밀번호가 성공적으로 변경되었습니다.', 2500);
     } catch (error) {
-      // 서버 원문은 띄우지 않는다. 재설정 토큰이 만료됐으면 토큰을 지우고
-      // 이메일 인증부터 다시 하게 보낸다. 남겨 두면 재설정 화면이 계속 열린다.
+      // 서버 원문은 띄우지 않는다. 재설정 토큰이 만료됐거나 이미 쓰였으면 이메일 인증부터 다시 하게 보낸다.
       const { message, reauth } = resetPasswordErrorMessage(error);
       openErrorSnackbar(message, 2500);
-      if (reauth) {
-        sessionStorage.removeItem('pwResetToken');
-        navigate('/email');
-      }
+      if (reauth) navigate('/email');
     } finally {
       changingRef.current = false;
       setChanging(false);

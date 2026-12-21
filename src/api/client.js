@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { bumpAuthEpoch, currentAuthEpoch } from './authEpoch';
 import { handleSessionExpired } from './session';
 import config from '../config';
 
@@ -49,6 +50,17 @@ const toSessionExpiredError = refreshError => {
   return error;
 };
 
+// 요청을 처음 보낼 때의 계정 경계 값을 적는다. 재전송에는 다시 적지 않아 처음 값이 남는다.
+apiClient.interceptors.request.use(config => {
+  if (config._authEpoch === undefined) config._authEpoch = currentAuthEpoch();
+  return config;
+});
+
+// 요청을 보낸 뒤 로그인·로그아웃·세션 만료가 있었다. 지금 쿠키는 다른 계정의 것일 수 있다.
+const crossedAccountBoundary = request =>
+  request?._authEpoch !== undefined &&
+  request._authEpoch !== currentAuthEpoch();
+
 apiClient.interceptors.response.use(
   response => response,
   async error => {
@@ -72,6 +84,11 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // 앞 계정이 보낸 요청이다. 갱신하고 다시 보내면 다음 계정의 쿠키로 나간다.
+    if (crossedAccountBoundary(originalRequest)) {
+      return Promise.reject(error);
+    }
+
     // 무한 루프 방지
     if (originalRequest._retry) {
       return Promise.reject(error);
@@ -82,7 +99,11 @@ apiClient.interceptors.response.use(
     if (isRefreshing) {
       return new Promise((resolve, reject) => {
         refreshQueue.push({
-          resolve: () => resolve(apiClient(originalRequest)),
+          // 갱신을 기다리는 사이에 계정이 바뀌었으면 다시 보내지 않는다.
+          resolve: () =>
+            crossedAccountBoundary(originalRequest)
+              ? reject(error)
+              : resolve(apiClient(originalRequest)),
           reject,
         });
       });
@@ -95,6 +116,9 @@ apiClient.interceptors.response.use(
       await apiClient.post('/auth/refresh');
 
       runQueue(null);
+      if (crossedAccountBoundary(originalRequest)) {
+        return Promise.reject(error);
+      }
       return apiClient(originalRequest);
     } catch (refreshError) {
       if (!isRefreshRejected(refreshError)) {
@@ -104,6 +128,8 @@ apiClient.interceptors.response.use(
       }
       // 갱신 거부 = 재로그인 외에 복구 방법이 없음. 남아있는 인증 상태를 정리한다.
       const sessionExpired = toSessionExpiredError(refreshError);
+      // 이 계정의 세션은 끝났다. 아직 응답을 못 받은 요청이 다음 로그인 뒤에 다시 나가지 않게 한다.
+      bumpAuthEpoch();
       handleSessionExpired();
       runQueue(sessionExpired);
       return Promise.reject(sessionExpired);

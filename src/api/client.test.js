@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import axios from 'axios';
+import { bumpAuthEpoch } from './authEpoch';
 import { apiClient, SESSION_EXPIRED_MESSAGE } from './client';
 import { handleSessionExpired } from './session';
 vi.mock('./session', () => ({
@@ -181,5 +182,83 @@ describe('갱신 성공', () => {
     expect(response.status).toBe(200);
     expect(calls).toEqual(['/reservations', '/auth/refresh', '/reservations']);
     expect(handleSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+// 쿠키는 브라우저가 함께 쓴다. 앞 계정의 요청이 401 을 받기 전에 다음 사람이 로그인하면,
+// 갱신과 재전송이 다음 사람의 쿠키로 나가 앞 계정이 누른 변경이 다음 계정에 적용된다.
+describe('계정이 바뀐 뒤의 재전송', () => {
+  const deferred = () => {
+    let release;
+    const promise = new Promise(resolve => (release = resolve));
+    return { promise, release };
+  };
+
+  test('요청이 401 을 받기 전에 계정이 바뀌면 갱신도 재전송도 하지 않는다', async () => {
+    const gate = deferred();
+    const calls = [];
+    apiClient.defaults.adapter = vi.fn(async config => {
+      calls.push(config.url);
+      if (config.url === '/auth/refresh') return ok(config);
+      if (calls.filter(u => u === config.url).length === 1) {
+        await gate.promise;
+        throw httpError(config, 401, AUTH_001);
+      }
+      return ok(config);
+    });
+
+    const pending = apiClient.delete('/users/me/profile-image').catch(e => e);
+    await new Promise(r => setTimeout(r, 0));
+    bumpAuthEpoch();
+    gate.release();
+    const error = await pending;
+
+    expect(error.response.status).toBe(401);
+    expect(error.response.data.code).toBe('AUTH-001');
+    expect(calls).toEqual(['/users/me/profile-image']);
+    expect(handleSessionExpired).not.toHaveBeenCalled();
+  });
+
+  test('갱신을 기다리는 동안 계정이 바뀌면 갱신이 성공해도 재전송하지 않는다', async () => {
+    const gate = deferred();
+    const calls = [];
+    apiClient.defaults.adapter = vi.fn(async config => {
+      calls.push(config.url);
+      if (config.url === '/auth/refresh') {
+        await gate.promise;
+        return ok(config);
+      }
+      if (calls.filter(u => u === config.url).length === 1) {
+        throw httpError(config, 401, AUTH_001);
+      }
+      return ok(config);
+    });
+
+    const first = apiClient.delete('/users/me/profile-image').catch(e => e);
+    const queued = apiClient.post('/inquiries').catch(e => e);
+    await new Promise(r => setTimeout(r, 0));
+    bumpAuthEpoch();
+    gate.release();
+    const [firstError, queuedError] = await Promise.all([first, queued]);
+
+    expect(firstError.response.status).toBe(401);
+    expect(queuedError.response.status).toBe(401);
+    expect(calls.filter(u => u === '/users/me/profile-image')).toHaveLength(1);
+    expect(calls.filter(u => u === '/inquiries')).toHaveLength(1);
+    expect(calls.filter(u => u === '/auth/refresh')).toHaveLength(1);
+  });
+
+  test('계정이 바뀐 뒤에 보낸 요청은 평소처럼 갱신하고 재전송한다', async () => {
+    const calls = useAdapter({ refresh: c => Promise.resolve(ok(c)) });
+    bumpAuthEpoch();
+
+    const response = await apiClient.get('/reservations/me');
+
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      '/reservations/me',
+      '/auth/refresh',
+      '/reservations/me',
+    ]);
   });
 });

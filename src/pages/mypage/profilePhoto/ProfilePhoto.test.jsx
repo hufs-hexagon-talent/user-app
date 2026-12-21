@@ -75,7 +75,7 @@ describe('ProfilePhoto', () => {
 
   it('고른 사진을 편집 화면에서 자르고 완료를 누르면 올린 뒤 화면을 닫고 새 주소를 캐시에 넣는다', async () => {
     apiClient.put.mockResolvedValue({ data: { data: { profileImageUrl: NEW_URL } } });
-    const { client } = renderPhoto({ profileImageEditable: true, profileImageUrl: null });
+    const { client } = renderPhoto({ userId: 41, profileImageEditable: true, profileImageUrl: null });
     pickFile();
 
     const editor = await screen.findByRole('dialog', { name: '사진 편집' });
@@ -176,13 +176,70 @@ describe('ProfilePhoto', () => {
 
   it('사진 제거는 확인 없이 바로 지우고 시트를 닫은 뒤 캐시의 주소를 비운다', async () => {
     apiClient.delete.mockResolvedValue({ data: { data: { profileImageUrl: null } } });
-    const { client } = renderPhoto({ profileImageEditable: true, profileImageUrl: PHOTO_URL });
+    const { client } = renderPhoto({ userId: 41, profileImageEditable: true, profileImageUrl: PHOTO_URL });
     fireEvent.click(screen.getByRole('button', { name: '프로필 사진 변경' }));
     fireEvent.click(screen.getByRole('button', { name: '사진 제거' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(apiClient.delete).toHaveBeenCalledWith('/users/me/profile-image');
     expect(client.getQueryData(['me']).profileImageUrl).toBeNull();
+  });
+
+  // 같은 브라우저를 나눠 쓰는 경우. A 의 응답이 늦게 오는 사이 B 가 로그인해 본인 정보를 받았다.
+  const OTHER_ME = { userId: 42, profileImageEditable: true, profileImageUrl: PHOTO_URL };
+
+  const startPendingUpload = async () => {
+    let resolvePut;
+    apiClient.put.mockReturnValue(new Promise(resolve => { resolvePut = resolve; }));
+    const view = renderPhoto({ userId: 41, profileImageEditable: true, profileImageUrl: null });
+    pickFile();
+    const editor = await screen.findByRole('dialog', { name: '사진 편집' });
+    const done = within(editor).getByRole('button', { name: '완료' });
+    await waitFor(() => expect(done).toBeEnabled());
+    fireEvent.click(done);
+    // 요청이 나간 뒤에 계정이 바뀌어야 한다. 요청을 보낼 때의 계정은 onMutate 가 남긴다.
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
+    return { ...view, resolvePut };
+  };
+
+  it('올리는 사이 로그아웃 뒤 다른 계정이 로그인했으면 늦게 온 응답을 그 계정의 캐시에 넣지 않는다', async () => {
+    const { client, resolvePut } = await startPendingUpload();
+
+    client.clear();
+    client.setQueryData(['me'], OTHER_ME);
+    await act(async () => resolvePut({ data: { data: { profileImageUrl: NEW_URL } } }));
+
+    // 편집 화면이 닫혔으면 응답 처리(onSuccess)까지 끝난 것이다.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(client.getQueryData(['me'])).toEqual(OTHER_ME);
+  });
+
+  it('올리는 사이 다른 탭의 로그인으로 같은 캐시 항목이 다른 계정 정보로 바뀌었으면 늦게 온 응답을 넣지 않는다', async () => {
+    const { client, resolvePut } = await startPendingUpload();
+    const query = client.getQueryCache().find({ queryKey: ['me'] });
+
+    client.setQueryData(['me'], OTHER_ME);
+    expect(client.getQueryCache().find({ queryKey: ['me'] })).toBe(query);
+    await act(async () => resolvePut({ data: { data: { profileImageUrl: NEW_URL } } }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(client.getQueryData(['me'])).toEqual(OTHER_ME);
+  });
+
+  it('지우는 사이 캐시가 다른 계정 정보로 바뀌었으면 늦게 온 응답으로 그 계정의 사진을 비우지 않는다', async () => {
+    let resolveDelete;
+    apiClient.delete.mockReturnValue(new Promise(resolve => { resolveDelete = resolve; }));
+    const { client } = renderPhoto({ userId: 41, profileImageEditable: true, profileImageUrl: PHOTO_URL });
+    fireEvent.click(screen.getByRole('button', { name: '프로필 사진 변경' }));
+    fireEvent.click(screen.getByRole('button', { name: '사진 제거' }));
+    await waitFor(() => expect(apiClient.delete).toHaveBeenCalledTimes(1));
+
+    client.setQueryData(['me'], OTHER_ME);
+    await act(async () => resolveDelete({ data: { data: { profileImageUrl: null } } }));
+
+    // 시트가 닫혔으면 응답 처리(onSuccess)까지 끝난 것이다.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(client.getQueryData(['me'])).toEqual(OTHER_ME);
   });
 
   it('사진 제거에 실패하면 시트를 닫지 않고 이유를 적는다', async () => {

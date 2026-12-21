@@ -11,16 +11,17 @@ import {
   sendCodeErrorMessage,
   verifyCodeErrorMessage,
 } from './emailVerifyMessages';
+import { setPasswordResetToken } from './passwordResetToken';
 
-const EmailVerify = () => {
-  const [username, setUsername] = useState('');
+// initialUsername: 초기 비밀번호로 로그인한 학생에게는 학번을 채워서 보여 준다(router.jsx).
+const EmailVerify = ({ initialUsername = '' }) => {
+  const [username, setUsername] = useState(initialUsername);
   const { mutateAsync: doEmailSend } = useEmailSend();
   const { mutateAsync: doEmailVerify } = useEmailVerify();
   const [verificationId, setVerificationId] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [timer, setTimer] = useState(null);
   const [timerDisplay, setTimerDisplay] = useState(''); // 타이머 표시 상태
-  const [token, setToken] = useState('');
   const [disabled, setDisabled] = useState(false);
   const [verifying, setVerifying] = useState(false);
   // 상태는 다음 렌더에서야 바뀐다. 같은 tick 의 두 번째 탭까지 막으려면 동기 값이어야 한다.
@@ -128,9 +129,8 @@ const EmailVerify = () => {
         verificationId: verificationId,
         verifyCode: verificationCode,
       });
-      const passwordResetToken = response.data.passwordResetToken;
-      setToken(passwordResetToken);
-      sessionStorage.setItem('pwResetToken', passwordResetToken);
+      // 탭 저장소에 두지 않는다. 재설정 화면을 벗어나면 버려진다(passwordResetToken.js).
+      setPasswordResetToken(response.data.passwordResetToken);
       openSuccessSnackbar('인증 코드 확인에 성공하였습니다.');
       setTimeout(() => {
         closeSuccessSnackbar();
