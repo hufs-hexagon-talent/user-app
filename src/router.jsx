@@ -7,6 +7,13 @@ import FadeLoader from 'react-spinners/FadeLoader';
 
 import useAuth from './hooks/useAuth';
 import { authState } from './hooks/authState';
+import {
+  accountKey,
+  readTabAccount,
+  writeTabAccount,
+} from './hooks/authSync';
+import { clearInquiryDraft } from './pages/inquiry/inquiryDraft';
+import { queryClient } from './queryClient';
 
 import Footer from './components/footer/Footer';
 import NavigationBar from './components/navbar/NavigationBar';
@@ -67,6 +74,26 @@ const RouterComponent = () => {
     if (!authKnown) return;
     setAuth({ isAuthenticated: authFromServer });
   }, [authKnown, authFromServer, setAuth]);
+
+  // 이 탭의 문의 초안(sessionStorage)과 조회 캐시는 그것을 불러온 계정의 것이다.
+  // 다른 탭에서 로그아웃하고 다음 사람이 로그인한 뒤 이 탭을 다시 열면, 쿠키는 다음 사람 것인데
+  // 초안은 앞 사람 것이다. 탭의 계정을 적어 두고 복원한 계정과 맞춰 본다.
+  // 부팅 복원에서는 라우트가 열리기 전(아래 로더 단계)에 실행돼 접수 폼이 앞 사람 초안을 읽지 못한다.
+  useEffect(() => {
+    if (me === undefined) return;
+    const account = accountKey(me);
+    const owner = readTabAccount();
+    if (account !== null && account === owner) return;
+    // 누구 것인지 모르는 초안도 버린다.
+    clearInquiryDraft();
+    if (account !== null && owner !== null) {
+      // me 는 방금 복원한 계정의 것이라 남긴다. 지우면 다시 묻는 동안 이 효과가 거듭 돈다.
+      queryClient.removeQueries({
+        predicate: query => query.queryKey[0] !== 'me',
+      });
+    }
+    writeTabAccount(account);
+  }, [me]);
 
   // 최초 복원은 한 번만 기다린다. 이후에 쿼리가 잠시 pending 이 되어도
   // 로더로 되돌아가 화면 전체를 언마운트하지 않는다.

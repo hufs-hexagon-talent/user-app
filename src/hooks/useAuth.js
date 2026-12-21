@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useRecoilState } from 'recoil';
 import { authState } from './authState';
+import { broadcastAuth, forgetTabAccount } from './authSync';
 import { apiClient } from '../api/client';
 import { queryClient } from '../queryClient';
 import { clearInquiryDraft } from '../pages/inquiry/inquiryDraft';
@@ -28,8 +29,12 @@ const useAuth = () => {
         queryClient.clear();
         // 문의 접수 초안도 같다. 세션 만료 뒤에는 다시 로그인하므로 여기서 지운다.
         clearInquiryDraft();
+        // 비운 탭은 어느 계정의 데이터도 들고 있지 않다. 새 계정은 라우터가 적는다.
+        forgetTabAccount();
         // 쿠키는 서버가 Set-Cookie로 심어줌. 프론트는 상태만 갱신.
         setAuth({ isAuthenticated: true });
+        // 다른 탭이 다른 계정의 화면을 들고 있으면 계정을 확인해 내리게 알린다.
+        broadcastAuth('login');
 
         return {
           isPasswordChangeRequired,
@@ -54,6 +59,8 @@ const useAuth = () => {
       setAuth({ isAuthenticated: false });
       queryClient.clear();
       clearInquiryDraft();
+      // 다른 탭에 남은 이 계정의 화면도 내리게 알린다.
+      broadcastAuth('logout');
     }
   }, [setAuth]);
 
