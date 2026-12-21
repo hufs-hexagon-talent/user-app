@@ -13,8 +13,9 @@ import {
 } from './emailVerifyMessages';
 import { setPasswordResetToken } from './passwordResetToken';
 
-const EmailVerify = () => {
-  const [username, setUsername] = useState('');
+// initialUsername: 초기 비밀번호로 로그인한 학생에게는 학번을 채워서 보여 준다(router.jsx).
+const EmailVerify = ({ initialUsername = '' }) => {
+  const [username, setUsername] = useState(initialUsername);
   const { mutateAsync: doEmailSend } = useEmailSend();
   const { mutateAsync: doEmailVerify } = useEmailVerify();
   const [verificationId, setVerificationId] = useState('');

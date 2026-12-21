@@ -127,6 +127,24 @@ describe('LoggedOutPassword', () => {
       newPassword: RULE_OK,
     });
   });
+  // 초기 비밀번호로 로그인한 학생이 메일 인증으로 첫 비밀번호를 정한 경우다. 로그아웃은 옮겨 간 라우트가 한다.
+  it('라우터가 이동 옵션을 넘기면 그 옵션으로 로그인 화면에 옮긴다', async () => {
+    const options = {
+      replace: true,
+      state: { signOutAfterPasswordReset: true },
+    };
+    render(<LoggedOutPassword loginNavigateOptions={options} />);
+    fillPasswords();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: '변경하기',
+        }),
+      );
+    });
+    await waitFor(() => expect(mockOpenSuccessSnackbar).toHaveBeenCalled());
+    expect(mockNavigate).toHaveBeenCalledWith('/login', options);
+  });
   // 토큰은 주소가 바뀐 뒤 라우터가 지운다(router.passwordReset.test.jsx). 화면이 이동 직후에 지우면
   // 라우터가 아직 재설정 화면 주소인 채로 먼저 렌더해 그 리다이렉트가 이동을 덮어쓴다.
   it('성공하거나 토큰이 거절돼도 화면이 토큰을 직접 지우지 않는다', async () => {

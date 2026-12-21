@@ -1,4 +1,9 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -13,11 +18,7 @@ import FadeLoader from 'react-spinners/FadeLoader';
 
 import useAuth from './hooks/useAuth';
 import { authState } from './hooks/authState';
-import {
-  accountKey,
-  readTabAccount,
-  writeTabAccount,
-} from './hooks/authSync';
+import { accountKey, readTabAccount, writeTabAccount } from './hooks/authSync';
 import { clearInquiryDraft } from './pages/inquiry/inquiryDraft';
 import { queryClient } from './queryClient';
 
@@ -36,6 +37,7 @@ import RoomPage from './pages/rooms/room/RoomPage';
 import QrCheck from './pages/qrcheck/QrCheck';
 import LoggedInPassword from './pages/password/LoggedInPassword';
 import LoggedOutPassword from './pages/password/LoggedOutPassword';
+import { maskEmail } from './pages/password/maskEmail';
 import {
   clearPasswordResetToken,
   hasPasswordResetToken,
@@ -75,8 +77,38 @@ const PasswordResetTokenScope = () => {
   return null;
 };
 
+// 초기 비밀번호로 로그인한 학생이 메일 인증으로 첫 비밀번호를 정한 뒤 오는 곳이다.
+// 재설정 화면이 이 표시를 달고 /login 으로 옮기면 여기서 로그아웃한다. 로그아웃이 끝나면 같은 주소에서 로그인 화면이 열린다.
+// 재설정 화면에서 로그아웃하지 않는 이유는 LoggedOutPassword.jsx 에 있다.
+const SIGN_OUT_AFTER_RESET = {
+  replace: true,
+  state: { signOutAfterPasswordReset: true },
+};
+
+const SignOutAfterPasswordReset = ({ logout }) => {
+  const { state } = useLocation();
+  const requested = state?.signOutAfterPasswordReset === true;
+  // StrictMode 가 효과를 한 번 더 돌려도 로그아웃은 한 번만 보낸다.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!requested || started.current) return;
+    started.current = true;
+    // 요청이 실패해도 화면 상태는 로그아웃으로 정리된다(useAuth).
+    logout().catch(error => {
+      console.error('Failed to logout after password reset:', error);
+    });
+  }, [requested, logout]);
+  // 표시 없이 주소만 입력해 들어오면 로그아웃시키지 않는다.
+  if (!requested) return <Navigate to="/email" replace />;
+  return (
+    <div className="flex items-center justify-center py-20">
+      <FadeLoader />
+    </div>
+  );
+};
+
 const RouterComponent = () => {
-  const { loggedIn } = useAuth();
+  const { loggedIn, logout } = useAuth();
   const setAuth = useSetRecoilState(authState);
   const { data: me, status, error, refetch } = useMe();
   const serviceRole = me?.serviceRole;
@@ -150,7 +182,12 @@ const RouterComponent = () => {
   // 기본 비밀번호(=학번)를 쓰는 동안에는 비밀번호 변경 화면에만 머무르게 한다.
   // 로그인 직후 이동은 LoginPage 가 하지만 새로고침·주소 입력으로 벗어날 수 있었다.
   // 서버가 값을 안 내려주는 동안에는(=== true 가 아니면) 평소대로 동작한다.
-  if (loggedIn && me?.isPasswordChangeRequired === true)
+  if (loggedIn && me?.isPasswordChangeRequired === true) {
+    // 학번은 비밀이 아니다. 이메일이 등록된 계정은 학번만으로 첫 비밀번호를 정하지 못하게,
+    // 등록된 이메일로 인증하는 비밀번호 재설정 화면만 연다. 서버도 이 계정의 초기 비밀번호 변경을 거절한다(USER-022).
+    // 이메일이 없는 계정은 인증할 곳이 없어 지금처럼 비밀번호 변경 화면을 쓴다.
+    const mustVerifyEmail =
+      typeof me.email === 'string' && me.email.trim() !== '';
     return (
       <BrowserRouter basename={'/'}>
         <SessionExpiryWatcher />
@@ -159,20 +196,56 @@ const RouterComponent = () => {
         <div className="min-h-screen flex flex-col">
           <NavigationBar showSnackbar={openSnackbar} locked />
           <div className="flex-grow">
-            <div className="mx-auto mt-6 max-w-2xl px-4 text-center text-gray-600">
-              처음 로그인해 비밀번호가 학번 그대로입니다. 비밀번호를 바꾼 뒤에
-              예약을 이용할 수 있습니다.
-            </div>
-            <Routes>
-              <Route path="/password" element={<LoggedInPassword />} />
-              <Route path="/notice" element={<Notice />} />
-              <Route path="*" element={<Navigate to="/password" replace />} />
-            </Routes>
+            {mustVerifyEmail ? (
+              <div className="mx-auto mt-6 max-w-2xl px-4 text-center text-gray-600 break-keep">
+                처음 로그인해 비밀번호가 학번 그대로입니다. 등록된 이메일(
+                {maskEmail(me.email)})로 본인 인증을 한 뒤 새 비밀번호를 정해
+                주세요. 이 이메일을 쓸 수 없으면 학부 사무실에 문의해 주세요.
+              </div>
+            ) : (
+              <div className="mx-auto mt-6 max-w-2xl px-4 text-center text-gray-600">
+                처음 로그인해 비밀번호가 학번 그대로입니다. 비밀번호를 바꾼 뒤에
+                예약을 이용할 수 있습니다.
+              </div>
+            )}
+            {mustVerifyEmail ? (
+              <Routes>
+                <Route
+                  path="/email"
+                  element={<EmailVerify initialUsername={me.username ?? ''} />}
+                />
+                <Route
+                  path={PASSWORD_RESET_PATH}
+                  element={
+                    pwResetToken ? (
+                      <LoggedOutPassword
+                        loginNavigateOptions={SIGN_OUT_AFTER_RESET}
+                      />
+                    ) : (
+                      <Navigate to="/email" replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/login"
+                  element={<SignOutAfterPasswordReset logout={logout} />}
+                />
+                <Route path="/notice" element={<Notice />} />
+                <Route path="*" element={<Navigate to="/email" replace />} />
+              </Routes>
+            ) : (
+              <Routes>
+                <Route path="/password" element={<LoggedInPassword />} />
+                <Route path="/notice" element={<Notice />} />
+                <Route path="*" element={<Navigate to="/password" replace />} />
+              </Routes>
+            )}
           </div>
           <Footer showSnackbar={openSnackbar} />
         </div>
       </BrowserRouter>
     );
+  }
 
   return (
     <BrowserRouter basename={'/'}>

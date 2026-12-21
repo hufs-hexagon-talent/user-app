@@ -88,6 +88,10 @@ beforeEach(() => {
   });
 });
 describe('EmailVerify', () => {
+  it('넘겨받은 학번을 입력칸에 채워 둔다', () => {
+    render(<EmailVerify initialUsername="202100015" />);
+    expect(screen.getByPlaceholderText('학번 입력')).toHaveValue('202100015');
+  });
   it('입력칸과 안내문이 학번을 묻는다', () => {
     // 아이디라고만 적혀 있을 때 아이디 칸에 이메일 주소를 넣는 학생이 있었다.
     render(<EmailVerify />);

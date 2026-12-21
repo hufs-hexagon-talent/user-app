@@ -83,6 +83,21 @@ describe('passwordChangeErrorMessage', () => {
       '서버에 문제가 있어 비밀번호를 변경하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
     );
   });
+  it('이메일 인증이 필요한 계정(USER-022)은 인증하라고 안내한다', () => {
+    expect(
+      passwordChangeErrorMessage({
+        response: {
+          status: 403,
+          data: {
+            code: 'USER-022',
+            message: '서버 원문',
+          },
+        },
+      }),
+    ).toBe(
+      '등록된 이메일로 인증한 뒤에 비밀번호를 설정할 수 있습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.',
+    );
+  });
   it('4xx 는 에러 코드로 매핑하고 서버 원문은 쓰지 않는다', () => {
     expect(
       passwordChangeErrorMessage({

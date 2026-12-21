@@ -11,7 +11,9 @@ import { PASSWORD_RULE_TEXT, validateNewPassword } from './passwordRule';
 // 라우터는 토큰이 없으면 이 주소를 다른 곳으로 보낸다. react-router 는 주소 변경을 낮은 우선순위로 반영하므로,
 // 이동 직후에 토큰을 지우면(로그아웃도 토큰을 지운다) 라우터가 아직 이 주소인 채로 먼저 렌더해 그 리다이렉트가 이동을 덮어쓴다.
 // 토큰은 주소가 실제로 바뀐 뒤 라우터가 지운다(router.jsx 의 PasswordResetTokenScope). 서버도 한 번 쓴 토큰을 다시 받지 않는다.
-const LoggedOutPassword = () => {
+// loginNavigateOptions: 초기 비밀번호로 로그인한 학생이 메일 인증으로 첫 비밀번호를 정하는 경우에 라우터가 넘긴다.
+// 옮겨 간 라우트가 로그아웃한다.
+const LoggedOutPassword = ({ loginNavigateOptions }) => {
   const { mutateAsync: doPasswordChange } = useLoggedOutPassword();
   const [newPw, setNewPw] = useState('');
   const [confirmNewPw, setConfirmNewPw] = useState('');
@@ -65,7 +67,8 @@ const LoggedOutPassword = () => {
     setChanging(true);
     try {
       await doPasswordChange({ token: token, newPassword: newPw });
-      navigate('/login');
+      if (loginNavigateOptions) navigate('/login', loginNavigateOptions);
+      else navigate('/login');
       openSuccessSnackbar('비밀번호가 성공적으로 변경되었습니다.', 2500);
     } catch (error) {
       // 서버 원문은 띄우지 않는다. 재설정 토큰이 만료됐거나 이미 쓰였으면 이메일 인증부터 다시 하게 보낸다.

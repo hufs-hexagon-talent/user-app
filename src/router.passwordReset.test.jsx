@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RecoilRoot } from 'recoil';
 import RouterComponent from './router';
 import { authState } from './hooks/authState';
+import { apiClient } from './api/client';
 import {
   clearPasswordResetToken,
   hasPasswordResetToken,
@@ -32,6 +33,15 @@ vi.mock('./api/user.api', () => ({
   useLoggedOutPassword: () => ({
     mutateAsync: global.__resetPassword,
   }),
+}));
+// 로그아웃 요청이 끝나면 서버가 더는 이 계정을 로그인 상태로 보지 않는다.
+vi.mock('./api/client', () => ({
+  apiClient: {
+    post: vi.fn(async url => {
+      if (url === '/auth/logout') global.__me = global.__meAfterLogout;
+      return {};
+    }),
+  },
 }));
 vi.mock('./queryClient', () => ({
   queryClient: {
@@ -96,6 +106,17 @@ const unreachable = () => ({
   data: undefined,
   status: 'error',
   error: { auth: false },
+  refetch: vi.fn(),
+});
+const firstLogin = () => ({
+  data: {
+    serviceRole: 'USER',
+    username: '202100015',
+    email: 'gildong@hufs.ac.kr',
+    isPasswordChangeRequired: true,
+  },
+  status: 'success',
+  error: null,
   refetch: vi.fn(),
 });
 const tree = (isAuthenticated = false) => (
@@ -242,5 +263,27 @@ describe('비밀번호 재설정 토큰의 범위', () => {
 
     expect(await screen.findByText('로그인 화면')).toBeInTheDocument();
     await waitFor(() => expect(hasPasswordResetToken()).toBe(false));
+  });
+});
+
+// 이메일이 등록된 계정은 초기 비밀번호로 로그인한 채 이메일 인증으로 첫 비밀번호를 정한다(router.jsx).
+describe('초기 비밀번호로 로그인한 학생의 이메일 인증 재설정', () => {
+  test('인증, 재설정, 로그아웃을 거쳐 로그인 화면에 닿고 토큰은 남지 않는다', async () => {
+    global.__me = firstLogin();
+    global.__meAfterLogout = loggedOut();
+    window.history.pushState({}, '', '/');
+    render(tree(true));
+
+    fireEvent.click(await screen.findByRole('button', { name: '인증 성공' }));
+    expect(await resetScreen()).toBeInTheDocument();
+    expect(hasPasswordResetToken()).toBe(true);
+
+    await submitNewPassword();
+
+    expect(await screen.findByText('로그인 화면')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+    expect(hasPasswordResetToken()).toBe(false);
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(apiClient.post.mock.calls[0][0]).toBe('/auth/logout');
   });
 });
