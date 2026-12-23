@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 
 import './Footer.css';
 
+import { EFFECTIVE_DATE } from '../../pages/privacy/effectiveDate';
+
 const Footer = () => {
   const navigate = useNavigate();
 
@@ -59,6 +61,16 @@ const Footer = () => {
                 푸터는 그 세 경우에도 렌더되므로 여기에 경로를 남긴다.
                 로그인 여부·역할로 감싸면 안 되는 이유가 이것이다. */}
             <p className="block">
+              {/* 시행일이 없으면 초안이므로 링크를 그리지 않는다. 처리방침은 다른 링크와
+                  구분되게 이용 규칙보다 굵게 쓴다. */}
+              {EFFECTIVE_DATE !== null && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/privacy')}
+                  className="mt-2 mr-5 inline-block py-2 font-extrabold text-white underline underline-offset-4 hover:text-footertextbrown focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-footermainbg">
+                  개인정보 처리방침
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => navigate('/notice')}

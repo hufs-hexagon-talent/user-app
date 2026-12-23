@@ -1,0 +1,112 @@
+/* 개인정보 처리방침 화면. 값은 @studyroom/design 의 tokens.css(--sr-*)를 쓴다.
+   모양은 시안(맨 위 요약 표, 접는 목록)을 따른다. */
+
+.privacy {
+  overflow-wrap: anywhere;
+  color: var(--sr-color-text-body);
+}
+
+.privacy-title {
+  padding-top: 40px;
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 700;
+  color: var(--sr-color-text-primary);
+}
+
+.privacy-meta {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sr-color-text-tertiary);
+}
+
+.privacy-summary {
+  margin-top: 20px;
+  padding: 4px 16px;
+  border-radius: var(--sr-radius-control);
+  background: var(--sr-color-surface-subtle);
+}
+
+.privacy-facts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+}
+.privacy-facts th {
+  width: 84px;
+  padding: 10px 12px 10px 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 600;
+  color: var(--sr-color-text-secondary);
+}
+.privacy-facts td {
+  padding: 10px 0;
+  vertical-align: top;
+}
+.privacy-facts tr + tr th,
+.privacy-facts tr + tr td {
+  border-top: 1px solid var(--sr-color-border-subtle);
+}
+.privacy-facts-boxed {
+  border-top: 1px solid var(--sr-color-border-default);
+  border-bottom: 1px solid var(--sr-color-border-default);
+}
+
+.privacy-intro {
+  margin-top: 20px;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.privacy-sections {
+  margin-top: 16px;
+}
+.privacy-sections [data-slot='accordion-item'] {
+  border-color: var(--sr-color-border-default);
+}
+.privacy-sections [data-slot='accordion-trigger']:focus-visible {
+  outline: 2px solid var(--sr-color-brand);
+  outline-offset: 2px;
+}
+
+/* 공용 Accordion 은 접힌 본문의 아래 여백 16px 만큼을 계속 보여 준다. 이용 규칙 화면처럼
+   본문 위에 같은 크기의 여백을 두어, 접힌 절 아래로 본문 첫 줄이 비치지 않게 한다. */
+.privacy-body {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 21px;
+}
+
+.privacy-subtitle {
+  font-weight: 700;
+  color: var(--sr-color-text-primary);
+}
+
+.privacy-list {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.privacy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+}
+.privacy-table th,
+.privacy-table td {
+  padding: 7px 6px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--sr-color-border-subtle);
+}
+.privacy-table th {
+  font-weight: 600;
+  color: var(--sr-color-text-secondary);
+  background: var(--sr-color-surface-subtle);
+}
