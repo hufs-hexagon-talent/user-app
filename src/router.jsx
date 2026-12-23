@@ -32,6 +32,7 @@ import HomeScreenGuide from './components/homeScreenGuide/HomeScreenGuide';
 import Check from './pages/check/CheckRoom';
 import LoginPage from './pages/login/LoginPage';
 import Notice from './pages/notice/notice';
+import PrivacyPolicy from './pages/privacy/PrivacyPolicy';
 import OtpPage from './pages/OtpPage/OtpPage';
 import RoomPage from './pages/rooms/room/RoomPage';
 import QrCheck from './pages/qrcheck/QrCheck';
@@ -231,12 +232,14 @@ const RouterComponent = () => {
                   element={<SignOutAfterPasswordReset logout={logout} />}
                 />
                 <Route path="/notice" element={<Notice />} />
+                <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="*" element={<Navigate to="/email" replace />} />
               </Routes>
             ) : (
               <Routes>
                 <Route path="/password" element={<LoggedInPassword />} />
                 <Route path="/notice" element={<Notice />} />
+                <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="*" element={<Navigate to="/password" replace />} />
               </Routes>
             )}
@@ -270,6 +273,7 @@ const RouterComponent = () => {
               (serviceRole === 'USER' || serviceRole === 'BLOCKED') && (
                 <>
                   <Route path="/notice" element={<Notice />} />
+                  <Route path="/privacy" element={<PrivacyPolicy />} />
                   <Route path="/check" element={<Check />} />
                   <Route path="/otp" element={<OtpPage />} />
                   <Route path="/mypage" element={<MyPage />} />
@@ -280,6 +284,7 @@ const RouterComponent = () => {
             {loggedIn && serviceRole === 'ADMIN' && (
               <>
                 <Route path="/notice" element={<Notice />} />
+                <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="/otp" element={<OtpPage />} />
                 <Route path="/check" element={<Check />} />
                 <Route path="/mypage" element={<MyPage />} />
@@ -290,6 +295,7 @@ const RouterComponent = () => {
             {loggedIn && serviceRole === 'KIOSK' && (
               <>
                 <Route path="/notice" element={<Notice />} />
+                <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="/qrcheck" element={<QrCheck />} />
               </>
             )}
@@ -302,6 +308,7 @@ const RouterComponent = () => {
                   }
                 />
                 <Route path="/notice" element={<Notice />} />
+                <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="/email" element={<EmailVerify />} />
                 <Route path="/login" element={<LoginPage />} />
               </>
