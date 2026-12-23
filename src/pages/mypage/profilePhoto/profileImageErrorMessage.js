@@ -12,11 +12,11 @@ const BUSY_MESSAGE = '사진을 처리하는 요청이 많습니다. 잠시 뒤 
 const UNAVAILABLE_MESSAGE = '지금은 프로필 사진을 바꿀 수 없습니다.';
 
 const MESSAGES = {
-  'USER-021': TYPE_MESSAGE,
-  'USER-022': 'HEIC 사진은 올릴 수 없습니다. 다른 사진을 골라 주세요.',
-  'USER-023': SIZE_MESSAGE,
-  'USER-024': BUSY_MESSAGE,
-  'USER-025': UNAVAILABLE_MESSAGE,
+  'USER-023': TYPE_MESSAGE,
+  'USER-024': 'HEIC 사진은 올릴 수 없습니다. 다른 사진을 골라 주세요.',
+  'USER-025': SIZE_MESSAGE,
+  'USER-026': BUSY_MESSAGE,
+  'USER-027': UNAVAILABLE_MESSAGE,
   'CLIENT-007': TYPE_MESSAGE,
   'CLIENT-011': SIZE_MESSAGE,
   'SYS-002': BUSY_MESSAGE,
