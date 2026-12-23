@@ -95,7 +95,7 @@ describe('ProfilePhoto', () => {
   });
 
   it('저장에 실패하면 편집 화면을 닫지 않고 학생용 이유를 적은 뒤 다시 완료를 누를 수 있다', async () => {
-    apiClient.put.mockRejectedValue({ response: { status: 503, data: { code: 'USER-024' } } });
+    apiClient.put.mockRejectedValue({ response: { status: 503, data: { code: 'USER-026' } } });
     renderPhoto({ profileImageEditable: true, profileImageUrl: null });
     pickFile();
 
